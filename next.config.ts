@@ -1,11 +1,10 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  output: 'export', // Tambahkan baris ini
+  output: 'standalone',
   images: {
-    unoptimized: true, // Tambahkan ini juga agar gambar tidak error di GitHub Pages
+    unoptimized: true,
   },
-  /* config options lainnya jika ada */
 };
 
 export default nextConfig;

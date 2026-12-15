@@ -1,602 +1,1212 @@
 "use client";
-import React, { useState, useEffect, useRef } from "react";
-import { BookOpen, ChevronRight, Loader2, Clock, MapPin, Lightbulb, RefreshCw, BookmarkCheck, Play, Pause, Volume2, Repeat, Search, ArrowLeft, Home, Heart, X, AlertCircle, Calendar, Hash } from 'lucide-react';
 
-// API Configuration
-const API_BASE_URL = "https://equran.id/api/v2";
+import React, { useState, useEffect, useRef, useCallback } from "react";
+import {
+  ChevronRight,
+  Loader2,
+  RefreshCw,
+  Play,
+  Pause,
+  Volume2,
+  Repeat,
+  Search,
+  X,
+  BookOpen,
+  Sparkles,
+  ArrowRight,
+} from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
+import {
+  Ayat,
+  QARI_OPTIONS,
+  QariCode,
+  QuranLang,
+  Surah,
+  SurahDetail,
+  SurahLink,
+} from "@/lib/types";
+import {
+  DEFAULT_TILAWAH_STATE,
+  getLocalDateKey,
+  loadTilawahProgress,
+  saveTilawahProgress,
+  TilawahProgressState,
+} from "@/lib/tilawah";
+import MushafReader, { MushafViewMode } from "@/components/MushafReader";
+import DoaDzikirSection from "@/components/DoaDzikirSection";
+import TajwidGuideSection from "@/components/TajwidGuideSection";
+import TilawahTracker from "@/components/TilawahTracker";
+import SemanticSearchSection from "@/components/SemanticSearchSection";
 
-// Types
-type Surah = {
-  nomor: number;
-  nama: string;
-  namaLatin: string;
-  arti: string;
-  jumlahAyat: number;
+const API_BASE_ID = "https://equran.id/api/v2";
+const API_BASE_EN = "https://equran.id/api/en";
+const LANG_STORAGE_KEY = "quran_lang_v1";
+const MUSHAF_DARK_KEY = "quran_mushaf_dark_v1";
+
+type ActiveSection = "quran" | "semantic" | "doa" | "tajwid";
+
+type RawEnSurahItem = {
+  number: number;
+  name: string;
+  englishName: string;
+  englishNameTranslation: string;
+  numberOfAyahs: number;
+  revelationType?: string;
 };
 
-type Ayat = {
-  nomorAyat: number;
-  teksArab: string;
-  teksIndonesia?: string;
-  teksLatin?: string;
+type RawEnAyah = {
+  numberInSurah: number;
+  textArabic: string;
+  textLatin?: string;
+  textEnglish?: string;
   audio?: Record<string, string>;
 };
 
-type SurahDetail = {
-  nomor: number;
-  nama: string;
-  namaLatin: string;
-  arti: string;
-  jumlahAyat: number;
-  ayat: Ayat[];
+type RawEnSurahLink = {
+  number: number;
+  name: string;
+  englishName: string;
+  numberOfAyahs: number;
+};
+
+type RawEnSurahDetail = RawEnSurahItem & {
+  audioFull?: Record<string, string>;
+  ayahs: RawEnAyah[];
+  nextSurah?: RawEnSurahLink | false;
+  previousSurah?: RawEnSurahLink | false;
+};
+
+function mapEnLink(link?: RawEnSurahLink | false): SurahLink | false {
+  if (!link) return false;
+  return {
+    nomor: link.number,
+    nama: link.name,
+    namaLatin: link.englishName,
+    jumlahAyat: link.numberOfAyahs,
+  };
+}
+
+const pageTransitionVariants = {
+  initial: { opacity: 0, y: 10 },
+  animate: {
+    opacity: 1,
+    y: 0,
+    transition: { duration: 0.24, ease: [0.16, 1, 0.3, 1] as const },
+  },
+  exit: {
+    opacity: 0,
+    y: -8,
+    transition: { duration: 0.18, ease: [0.16, 1, 0.3, 1] as const },
+  },
 };
 
 export default function App() {
+  const [activeSection, setActiveSection] = useState<ActiveSection>("quran");
+  const [quranLang, setQuranLang] = useState<QuranLang>("id");
+  const [mushafDark, setMushafDark] = useState<boolean>(false);
   const [surahs, setSurahs] = useState<Surah[]>([]);
-  const [filteredSurahs, setFilteredSurahs] = useState<Surah[]>([]);
   const [searchQuery, setSearchQuery] = useState<string>("");
-  const [selectedSurah, setSelectedSurah] = useState<number | null>(null);
+  const [revelationFilter, setRevelationFilter] = useState<"Semua" | "Mekah" | "Madinah">("Semua");
   const [surahDetail, setSurahDetail] = useState<SurahDetail | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [viewMode, setViewMode] = useState<'mushaf' | 'list'>('mushaf');
+  const [viewMode, setViewMode] = useState<MushafViewMode>("mushaf");
+  const [selectedQari, setSelectedQari] = useState<QariCode>("04");
   const [prayerTimes, setPrayerTimes] = useState<Record<string, string> | null>(null);
-  const [currentTime, setCurrentTime] = useState<Date>(new Date());
-  const [locationName, setLocationName] = useState<string>('Jakarta');
-  const [searchCity, setSearchCity] = useState<string>('');
-  const [playingAudio, setPlayingAudio] = useState<{ ayat: number; url: string; surahNo: number } | null>(null);
+  const [currentTime, setCurrentTime] = useState<Date | null>(null);
+  const [locationName, setLocationName] = useState<string>("Jakarta");
+  const [searchCity, setSearchCity] = useState<string>("");
+  const [playingAudio, setPlayingAudio] = useState<{
+    ayat: number;
+    url: string;
+    surahNo: number;
+  } | null>(null);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [isAutoPlay, setIsAutoPlay] = useState<boolean>(true);
-  const [dailyInspiration, setDailyInspiration] = useState<{ text: string; arabic?: string; source?: string } | null>(null);
-  const [lastRead, setLastRead] = useState<{ nomorSurah: number; namaSurah: string; nomorAyat: number } | null>(null);
-  const [isHydrated, setIsHydrated] = useState<boolean>(false);
-  const [showJumpMenu, setShowJumpMenu] = useState<boolean>(false);
-  const [jumpAyatInput, setJumpAyatInput] = useState<string>("");
+  const [dailyInspiration, setDailyInspiration] = useState<{
+    text: string;
+    arabic?: string;
+    source?: string;
+  } | null>(null);
+  const [lastRead, setLastRead] = useState<{
+    nomorSurah: number;
+    namaSurah: string;
+    nomorAyat: number;
+  } | null>(null);
+  const [tilawahProgress, setTilawahProgress] = useState<TilawahProgressState>(
+    DEFAULT_TILAWAH_STATE
+  );
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const ayatRefs = useRef<Record<number, HTMLElement | null>>({});
 
-  // Optimized Smooth Scroll Function
-  const scrollToAyat = (nomorAyat: number) => {
-    const target = ayatRefs.current[nomorAyat];
-    if (target) {
-      target.scrollIntoView({ 
-        behavior: 'smooth', 
-        block: 'center',
-        inline: 'nearest'
-      });
-      setShowJumpMenu(false);
-      setJumpAyatInput("");
-    }
-  };
-
-  const handleJumpSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const num = parseInt(jumpAyatInput || '', 10);
-    if (!surahDetail) return;
-    if (Number.isFinite(num) && num > 0 && num <= surahDetail.jumlahAyat) {
-      scrollToAyat(num);
-    }
-  };
-
-  // Initialize
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      audioRef.current = new Audio();
-    }
-    const timer = setInterval(() => setCurrentTime(new Date()), 1000);
-    setIsHydrated(true);
-
-    const savedLastRead = localStorage.getItem('quran_bookmark_v1');
-    if (savedLastRead) setLastRead(JSON.parse(savedLastRead));
-
-    fetchInitialData();
-    fetchPrayerTimes(locationName);
-    fetchDailyInspiration();
-    return () => clearInterval(timer);
-  }, []);
-
-  const fetchInitialData = async () => {
-    setLoading(true);
-    try {
-      const res = await fetch(`${API_BASE_URL}/surat`);
-      const data = await res.json();
-      if (data?.data) {
-        setSurahs(data.data);
-        setFilteredSurahs(data.data);
-      }
-    } catch (e) {
-      setErrorMsg("Koneksi gagal. Silakan periksa internet Anda.");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const fetchPrayerTimes = async (city: string) => {
-    try {
-      const res = await fetch(`https://api.aladhan.com/v1/timingsByCity?city=${city}&country=Indonesia&method=11`);
-      const data = await res.json();
-      if (data.data) {
-        setPrayerTimes(data.data.timings);
-        setLocationName(city);
-      }
-    } catch (e) {
-      console.error("Gagal memuat waktu shalat");
-    }
-  };
-
-  const fetchDailyInspiration = async () => {
-    const randomSurah = Math.floor(Math.random() * 114) + 1;
-    try {
-      const res = await fetch(`${API_BASE_URL}/surat/${randomSurah}`);
-      const data = await res.json();
-      if (data?.data) {
-        const randomAyatIdx = Math.floor(Math.random() * data.data.ayat.length);
-        const ayat = data.data.ayat[randomAyatIdx];
-        setDailyInspiration({
-          text: ayat.teksIndonesia,
-          arabic: ayat.teksArab,
-          source: `QS. ${data.data.namaLatin}: ${ayat.nomorAyat}`
-        });
-      }
-    } catch (e) {}
-  };
-
-  const loadSurahDetail = async (nomor: number) => {
+  const fetchSurahList = useCallback(async (lang: QuranLang) => {
     setLoading(true);
     setErrorMsg(null);
     try {
-      const res = await fetch(`${API_BASE_URL}/surat/${nomor}`);
+      const url = lang === "en" ? `${API_BASE_EN}/surah` : `${API_BASE_ID}/surat`;
+      const res = await fetch(url);
+      const data = await res.json();
+      if (Array.isArray(data?.data)) {
+        if (lang === "en") {
+          const mapped: Surah[] = (data.data as RawEnSurahItem[]).map((item) => ({
+            nomor: item.number,
+            nama: item.name,
+            namaLatin: item.englishName,
+            arti: item.englishNameTranslation,
+            jumlahAyat: item.numberOfAyahs,
+            tempatTurun: item.revelationType,
+          }));
+          setSurahs(mapped);
+        } else {
+          setSurahs(data.data);
+        }
+      }
+    } catch {
+      setErrorMsg("Koneksi gagal. Silakan periksa jaringan internet Anda.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const fetchPrayerTimes = useCallback(async (city: string) => {
+    try {
+      const res = await fetch(
+        `https://api.aladhan.com/v1/timingsByCity?city=${encodeURIComponent(city)}&country=Indonesia&method=11`
+      );
+      const data = await res.json();
+      if (data?.data?.timings) {
+        setPrayerTimes(data.data.timings);
+        setLocationName(city);
+      }
+    } catch {
+      // Abaikan jika gagal memuat jadwal shalat
+    }
+  }, []);
+
+  const fetchDailyInspiration = useCallback(async (lang: QuranLang = "id") => {
+    const randomSurah = Math.floor(Math.random() * 114) + 1;
+    try {
+      const url =
+        lang === "en"
+          ? `${API_BASE_EN}/surah/${randomSurah}`
+          : `${API_BASE_ID}/surat/${randomSurah}`;
+      const res = await fetch(url);
+      const data = await res.json();
+      if (lang === "en" && data?.data?.ayahs?.length) {
+        const d = data.data as RawEnSurahDetail;
+        const idx = Math.floor(Math.random() * d.ayahs.length);
+        const a = d.ayahs[idx];
+        setDailyInspiration({
+          text: a.textEnglish || "",
+          arabic: a.textArabic,
+          source: `Surah ${d.englishName}: ${a.numberInSurah}`,
+        });
+      } else if (data?.data?.ayat?.length) {
+        const idx = Math.floor(Math.random() * data.data.ayat.length);
+        const a = data.data.ayat[idx];
+        setDailyInspiration({
+          text: a.teksIndonesia,
+          arabic: a.teksArab,
+          source: `QS. ${data.data.namaLatin}: ${a.nomorAyat}`,
+        });
+      }
+    } catch {
+      // Abaikan jika inspirasi harian gagal dimuat
+    }
+  }, []);
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      audioRef.current = new Audio();
+    }
+    const timer = setInterval(() => setCurrentTime(new Date()), 1000);
+
+    queueMicrotask(() => {
+      setCurrentTime(new Date());
+      let initialLang: QuranLang = "id";
+      try {
+        const savedLang = localStorage.getItem(LANG_STORAGE_KEY);
+        if (savedLang === "en" || savedLang === "id") {
+          initialLang = savedLang;
+          setQuranLang(savedLang);
+        }
+        const savedDark = localStorage.getItem(MUSHAF_DARK_KEY);
+        if (savedDark === "true") setMushafDark(true);
+        const savedLastRead = localStorage.getItem("quran_bookmark_v1");
+        if (savedLastRead) setLastRead(JSON.parse(savedLastRead));
+      } catch {}
+
+      setTilawahProgress(loadTilawahProgress());
+      fetchSurahList(initialLang);
+      fetchPrayerTimes("Jakarta");
+      fetchDailyInspiration(initialLang);
+    });
+
+    return () => {
+      clearInterval(timer);
+      audioRef.current?.pause();
+    };
+  }, [fetchDailyInspiration, fetchPrayerTimes, fetchSurahList]);
+
+  const loadSurahDetail = async (
+    nomor: number,
+    targetAyat?: number,
+    langOverride?: QuranLang
+  ) => {
+    setActiveSection("quran");
+    setLoading(true);
+    setErrorMsg(null);
+    const lang = langOverride ?? quranLang;
+    try {
+      const url =
+        lang === "en" ? `${API_BASE_EN}/surah/${nomor}` : `${API_BASE_ID}/surat/${nomor}`;
+      const res = await fetch(url);
       const data = await res.json();
       if (data?.data) {
-        setSurahDetail(data.data);
-        setSelectedSurah(nomor);
-        window.scrollTo(0, 0);
+        if (lang === "en") {
+          const raw = data.data as RawEnSurahDetail;
+          const mapped: SurahDetail = {
+            nomor: raw.number,
+            nama: raw.name,
+            namaLatin: raw.englishName,
+            arti: raw.englishNameTranslation,
+            jumlahAyat: raw.numberOfAyahs,
+            tempatTurun: raw.revelationType,
+            audioFull: raw.audioFull,
+            ayat: raw.ayahs.map((a) => ({
+              nomorAyat: a.numberInSurah,
+              teksArab: a.textArabic,
+              teksLatin: a.textLatin,
+              teksEnglish: a.textEnglish,
+              audio: a.audio,
+            })),
+            suratSelanjutnya: mapEnLink(raw.nextSurah),
+            suratSebelumnya: mapEnLink(raw.previousSurah),
+            lang: "en",
+          };
+          setSurahDetail(mapped);
+        } else {
+          setSurahDetail({ ...data.data, lang: "id" });
+        }
+
+        if (targetAyat) {
+          setTimeout(() => {
+            const el = ayatRefs.current[targetAyat];
+            if (el) {
+              el.scrollIntoView({ behavior: "smooth", block: "center" });
+            }
+          }, 150);
+        } else {
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        }
       }
-    } catch (e) {
+    } catch {
       setErrorMsg("Gagal memuat isi surat.");
     } finally {
       setLoading(false);
     }
   };
 
-  // Optimized Audio Function with Ibrahim Al-Dossari (03)
-  const toggleAudio = async (ayat: Ayat) => {
-    if (!audioRef.current) return;
-    if (!surahDetail) return;
-    // Menggunakan qari Ibrahim Al-Dossari (kode 03)
-    const url = ayat.audio?.["03"] || '';
-    if (!url) return;
-    
-    if (playingAudio?.url === url) {
-      if (isPlaying) {
-        audioRef.current.pause();
-        setIsPlaying(false);
-      } else {
-        audioRef.current.play();
-        setIsPlaying(true);
-      }
-    } else {
-      audioRef.current.pause();
-      audioRef.current.src = url;
-      setPlayingAudio({ ayat: ayat.nomorAyat, url, surahNo: surahDetail.nomor });
-      audioRef.current.play().catch(e => console.error("Audio play error", e));
-      setIsPlaying(true);
-      scrollToAyat(ayat.nomorAyat);
+  const handleChangeLang = (newLang: QuranLang) => {
+    if (newLang === quranLang) return;
+    setQuranLang(newLang);
+    try {
+      localStorage.setItem(LANG_STORAGE_KEY, newLang);
+    } catch {}
+    fetchSurahList(newLang);
+    fetchDailyInspiration(newLang);
+    if (surahDetail) {
+      loadSurahDetail(surahDetail.nomor, undefined, newLang);
     }
   };
 
+  const handleToggleMushafDark = () => {
+    setMushafDark((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(MUSHAF_DARK_KEY, String(next));
+      } catch {}
+      return next;
+    });
+  };
+
+  // Tilawah & Khatam Progress Handlers
+  const updateProgressState = (updater: (prev: TilawahProgressState) => TilawahProgressState) => {
+    setTilawahProgress((prev) => {
+      const next = updater(prev);
+      saveTilawahProgress(next);
+      return next;
+    });
+  };
+
+  const handleUpdateDailyTarget = (newTarget: number) => {
+    updateProgressState((prev) => ({
+      ...prev,
+      dailyTargetAyahs: newTarget,
+    }));
+  };
+
+  const handleLogManualAyahs = (count: number) => {
+    const todayKey = getLocalDateKey();
+    updateProgressState((prev) => ({
+      ...prev,
+      dailyLog: {
+        ...prev.dailyLog,
+        [todayKey]: (prev.dailyLog[todayKey] ?? 0) + count,
+      },
+      recentLogs: [
+        {
+          date: todayKey,
+          surahNo: 0,
+          surahName: "Catatan Manual",
+          ayatCount: count,
+          timestamp: Date.now(),
+        },
+        ...prev.recentLogs,
+      ].slice(0, 20),
+    }));
+  };
+
+  const handleToggleAyatRead = (surahNo: number, surahName: string, ayatNo: number) => {
+    const key = `${surahNo}:${ayatNo}`;
+    const todayKey = getLocalDateKey();
+    updateProgressState((prev) => {
+      const exists = prev.readAyatKeys.includes(key);
+      const nextKeys = exists
+        ? prev.readAyatKeys.filter((k) => k !== key)
+        : [...prev.readAyatKeys, key];
+      const delta = exists ? -1 : 1;
+      const nextDaily = Math.max(0, (prev.dailyLog[todayKey] ?? 0) + delta);
+      return {
+        ...prev,
+        readAyatKeys: nextKeys,
+        dailyLog: { ...prev.dailyLog, [todayKey]: nextDaily },
+        recentLogs: exists
+          ? prev.recentLogs
+          : [
+              {
+                date: todayKey,
+                surahNo,
+                surahName: `${surahName}:${ayatNo}`,
+                ayatCount: 1,
+                timestamp: Date.now(),
+              },
+              ...prev.recentLogs,
+            ].slice(0, 20),
+      };
+    });
+  };
+
+  const handleMarkSurahRead = (surahNo: number, surahName: string, totalAyat: number) => {
+    const todayKey = getLocalDateKey();
+    updateProgressState((prev) => {
+      const existing = new Set(prev.readAyatKeys);
+      let newlyAdded = 0;
+      for (let i = 1; i <= totalAyat; i++) {
+        const k = `${surahNo}:${i}`;
+        if (!existing.has(k)) {
+          existing.add(k);
+          newlyAdded++;
+        }
+      }
+      if (newlyAdded === 0) return prev;
+      return {
+        ...prev,
+        readAyatKeys: Array.from(existing),
+        dailyLog: {
+          ...prev.dailyLog,
+          [todayKey]: (prev.dailyLog[todayKey] ?? 0) + newlyAdded,
+        },
+        recentLogs: [
+          {
+            date: todayKey,
+            surahNo,
+            surahName: `Surat ${surahName}`,
+            ayatCount: newlyAdded,
+            timestamp: Date.now(),
+          },
+          ...prev.recentLogs,
+        ].slice(0, 20),
+      };
+    });
+  };
+
+  const handleResetTilawah = () => {
+    saveTilawahProgress(DEFAULT_TILAWAH_STATE);
+    setTilawahProgress(DEFAULT_TILAWAH_STATE);
+  };
+
+  const toggleAudio = useCallback(
+    async (ayat: Ayat) => {
+      if (!audioRef.current || !surahDetail) return;
+      const url = ayat.audio?.[selectedQari] || ayat.audio?.["04"] || ayat.audio?.["03"] || "";
+      if (!url) return;
+
+      if (playingAudio?.url === url) {
+        if (isPlaying) {
+          audioRef.current.pause();
+          setIsPlaying(false);
+        } else {
+          audioRef.current.play().catch(() => {});
+          setIsPlaying(true);
+        }
+      } else {
+        audioRef.current.pause();
+        audioRef.current.src = url;
+        setPlayingAudio({ ayat: ayat.nomorAyat, url, surahNo: surahDetail.nomor });
+        audioRef.current.play().catch(() => {});
+        setIsPlaying(true);
+        const target = ayatRefs.current[ayat.nomorAyat];
+        if (target) {
+          target.scrollIntoView({ behavior: "smooth", block: "center", inline: "nearest" });
+        }
+      }
+    },
+    [isPlaying, playingAudio, selectedQari, surahDetail]
+  );
+
   useEffect(() => {
-    if (!audioRef.current) return;
+    const audioEl = audioRef.current;
+    if (!audioEl) return;
+
     const handleEnded = () => {
       setIsPlaying(false);
       if (isAutoPlay && surahDetail && playingAudio) {
-        const nextAyat = surahDetail.ayat.find(a => a.nomorAyat === playingAudio.ayat + 1);
+        const nextAyat = surahDetail.ayat.find(
+          (a) => a.nomorAyat === playingAudio.ayat + 1
+        );
         if (nextAyat) {
-          // Delay sedikit agar transisi halus
-          setTimeout(() => toggleAudio(nextAyat), 600);
+          setTimeout(() => toggleAudio(nextAyat), 500);
         }
       }
     };
-    audioRef.current.addEventListener('ended', handleEnded);
-    return () => audioRef.current?.removeEventListener('ended', handleEnded);
-  }, [playingAudio, isAutoPlay, surahDetail]);
 
-  const handleSearchSurah = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const query = e.target.value.toLowerCase();
-    setSearchQuery(query);
-    const filtered = surahs.filter(s => 
-      s.namaLatin.toLowerCase().includes(query) || 
-      s.nomor.toString().includes(query)
-    );
-    setFilteredSurahs(filtered);
+    audioEl.addEventListener("ended", handleEnded);
+    return () => audioEl.removeEventListener("ended", handleEnded);
+  }, [playingAudio, isAutoPlay, surahDetail, toggleAudio]);
+
+  const handleBookmarkAyat = (nomorAyat: number) => {
+    if (!surahDetail) return;
+    const bm = {
+      nomorSurah: surahDetail.nomor,
+      namaSurah: surahDetail.namaLatin,
+      nomorAyat,
+    };
+    setLastRead(bm);
+    try {
+      localStorage.setItem("quran_bookmark_v1", JSON.stringify(bm));
+    } catch {}
   };
 
   const handleCitySearch = (e: React.FormEvent) => {
     e.preventDefault();
     if (searchCity.trim()) {
-      fetchPrayerTimes(searchCity);
+      fetchPrayerTimes(searchCity.trim());
       setSearchCity("");
     }
   };
 
+  const closeAudioPlayer = () => {
+    audioRef.current?.pause();
+    setIsPlaying(false);
+    setPlayingAudio(null);
+  };
+
+  const filteredSurahs = surahs.filter((s) => {
+    const q = searchQuery.trim().toLowerCase();
+    const matchesSearch =
+      !q ||
+      s.namaLatin.toLowerCase().includes(q) ||
+      s.arti.toLowerCase().includes(q) ||
+      s.nomor.toString().includes(q);
+    const rev = (s.tempatTurun || "").toLowerCase();
+    const matchesRev =
+      revelationFilter === "Semua" ||
+      (revelationFilter === "Mekah" && (rev === "mekah" || rev === "meccan")) ||
+      (revelationFilter === "Madinah" && (rev === "madinah" || rev === "medinan"));
+    return matchesSearch && matchesRev;
+  });
+
+  const activeQariName =
+    QARI_OPTIONS.find((q) => q.code === selectedQari)?.name ?? "Ibrahim Al-Dossari";
+
+  const scrollToSectionId = (id: string) => {
+    setActiveSection("quran");
+    setSurahDetail(null);
+    setTimeout(() => {
+      document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
+    }, 80);
+  };
+
   return (
-    <div className="min-h-screen bg-[#FAFAFA] text-slate-900 font-sans selection:bg-amber-100">
-      <style dangerouslySetInnerHTML={{__html: `
-        @import url('https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Noto+Naskh+Arabic:wght@400;700&family=Inter:wght@300;400;600;700&display=swap');
-        
-        body { font-family: 'Inter', sans-serif; }
+    <div className="min-h-screen bg-[#FAF7F0] text-[#1C1917] selection:bg-[#EAE1CE]">
+      {/* Strict 3-Zone Top Navigation Bar */}
+      <header className="sticky top-0 inset-x-0 z-50 bg-[#FAF7F0]/95 backdrop-blur-md border-b border-[#E5DEC9]">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
+          {/* Zone 1: Brand Wordmark */}
+          <button
+            onClick={() => {
+              setActiveSection("quran");
+              setSurahDetail(null);
+            }}
+            className="font-display text-2xl font-semibold tracking-tight text-[#1C1917] whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            Nurul Qur&apos;an
+          </button>
 
-        .mushaf-font { 
-          font-family: 'Amiri', serif; 
-          direction: rtl;
-        }
-
-        .mushaf-wrapper {
-          text-align: justify;
-          line-height: 2.8;
-          word-spacing: 2px;
-        }
-
-        .ayat-text {
-          display: inline;
-          margin: 0;
-          padding: 0;
-          transition: background-color 0.4s ease, box-shadow 0.4s ease;
-        }
-
-        .ayat-active {
-          background-color: rgba(245, 158, 11, 0.15);
-          border-radius: 8px;
-          box-shadow: 0 0 15px rgba(245, 158, 11, 0.1);
-        }
-
-        .ayat-number-box {
-          display: inline-flex;
-          align-items: center;
-          justify-content: center;
-          width: 42px;
-          height: 42px;
-          margin: 0 12px;
-          position: relative;
-          vertical-align: middle;
-          cursor: pointer;
-          transform: translateY(-2px);
-        }
-
-        .ayat-number-bg {
-          position: absolute;
-          width: 100%;
-          height: 100%;
-          border: 2px solid #d4d4d8;
-          border-radius: 50% 15% 50% 15%;
-          transform: rotate(45deg);
-          transition: all 0.3s ease;
-          background: white;
-        }
-
-        .active-num .ayat-number-bg {
-          border-color: #f59e0b;
-          background: #fffbeb;
-          box-shadow: 0 0 10px rgba(245, 158, 11, 0.3);
-        }
-
-        .ayat-number-val {
-          position: relative;
-          font-family: 'Inter', sans-serif;
-          font-weight: 800;
-          font-size: 11px;
-          color: #52525b;
-          direction: ltr;
-        }
-
-        .gradient-text {
-          background: linear-gradient(135deg, #1e293b 0%, #3b82f6 100%);
-          -webkit-background-clip: text;
-          -webkit-text-fill-color: transparent;
-        }
-      `}} />
-
-      {/* Header */}
-      <header className="fixed top-0 inset-x-0 h-16 bg-white/80 backdrop-blur-md border-b border-slate-100 z-50 px-6 flex items-center justify-between">
-        <div className="flex items-center gap-4">
-          {surahDetail ? (
-            <button onClick={() => { setSurahDetail(null); setShowJumpMenu(false); }} className="p-2 hover:bg-slate-50 rounded-full transition-all">
-              <ArrowLeft size={20} />
-            </button>
-          ) : (
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center text-white font-bold">☪︎</div>
-              <span className="font-bold tracking-tight text-slate-800">An-Nur/Nurul Qur'an Digital 🌙</span>
-            </div>
-          )}
-        </div>
-        
-        {surahDetail && (
-          <div className="flex bg-slate-100 p-1 rounded-xl items-center">
-            <button onClick={() => setViewMode('mushaf')} className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${viewMode === 'mushaf' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-400'}`}>Mushaf</button>
-            <button onClick={() => setViewMode('list')} className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${viewMode === 'list' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-400'}`}>Terjemahan</button>
-            <div className="w-px h-4 bg-slate-300 mx-2"></div>
-            <button 
-              onClick={() => setShowJumpMenu(!showJumpMenu)} 
-              className={`p-1.5 rounded-lg transition-all ${showJumpMenu ? 'bg-blue-600 text-white shadow-md' : 'text-slate-400 hover:text-slate-600'}`}
-              title="Lompat ke Ayat"
+          {/* Zone 2: Concise Navigation Links (4-5 single-line clean text links) */}
+          <nav
+            aria-label="Navigasi Utama"
+            className="hidden lg:flex items-center gap-7 text-sm font-medium text-[#57534E]"
+          >
+            <button
+              onClick={() => {
+                setActiveSection("quran");
+                setSurahDetail(null);
+              }}
+              className={`whitespace-nowrap shrink-0 transition-colors cursor-pointer pb-0.5 ${
+                activeSection === "quran"
+                  ? "text-[#14532D] border-b-2 border-[#14532D] font-semibold"
+                  : "hover:text-[#1C1917]"
+              }`}
             >
-              <Hash size={16} />
+              Al-Qur&apos;an
+            </button>
+            <button
+              onClick={() => {
+                setActiveSection("semantic");
+                setSurahDetail(null);
+              }}
+              className={`whitespace-nowrap shrink-0 transition-colors cursor-pointer pb-0.5 ${
+                activeSection === "semantic"
+                  ? "text-[#14532D] border-b-2 border-[#14532D] font-semibold"
+                  : "hover:text-[#1C1917]"
+              }`}
+            >
+              Pencarian Semantik
+            </button>
+            <button
+              onClick={() => {
+                setActiveSection("doa");
+                setSurahDetail(null);
+              }}
+              className={`whitespace-nowrap shrink-0 transition-colors cursor-pointer pb-0.5 ${
+                activeSection === "doa"
+                  ? "text-[#14532D] border-b-2 border-[#14532D] font-semibold"
+                  : "hover:text-[#1C1917]"
+              }`}
+            >
+              Doa &amp; Dzikir
+            </button>
+            <button
+              onClick={() => {
+                setActiveSection("tajwid");
+                setSurahDetail(null);
+              }}
+              className={`whitespace-nowrap shrink-0 transition-colors cursor-pointer pb-0.5 ${
+                activeSection === "tajwid"
+                  ? "text-[#14532D] border-b-2 border-[#14532D] font-semibold"
+                  : "hover:text-[#1C1917]"
+              }`}
+            >
+              Panduan Tajwid
+            </button>
+            <button
+              onClick={() => scrollToSectionId("progres-tilawah")}
+              className="whitespace-nowrap shrink-0 hover:text-[#1C1917] transition-colors cursor-pointer pb-0.5"
+            >
+              Target Khatam
+            </button>
+          </nav>
+
+          {/* Zone 3: 1 Primary Action */}
+          <div className="shrink-0 flex items-center gap-2">
+            <button
+              onClick={() => {
+                setActiveSection("semantic");
+                setSurahDetail(null);
+              }}
+              className="p-2 rounded-lg bg-[#F3EDE0] text-[#57534E] hover:text-[#1C1917] hover:bg-[#EAE1CE] transition-colors cursor-pointer lg:hidden"
+              title="Pencarian Semantik AI"
+              aria-label="Buka Pencarian Semantik"
+            >
+              <Sparkles size={16} className="text-[#14532D]" />
+            </button>
+            <button
+              onClick={() => {
+                if (lastRead) {
+                  loadSurahDetail(lastRead.nomorSurah, lastRead.nomorAyat);
+                } else {
+                  loadSurahDetail(1);
+                }
+              }}
+              className="px-4 py-2 rounded-lg bg-[#14532D] text-[#FAF7F0] text-xs font-semibold hover:bg-[#166534] transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-xs"
+            >
+              {lastRead ? `Lanjut ${lastRead.namaSurah}` : "Buka Al-Fatihah"}
             </button>
           </div>
-        )}
+        </div>
 
-        <div className="flex items-center gap-4">
-          <div className="hidden md:flex flex-col items-end">
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest leading-none mb-1">Waktu Setempat</span>
-            <span className="text-sm font-bold text-slate-700">{isHydrated ? currentTime.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '--:--'}</span>
-          </div>
-          <button className="p-2 text-slate-400 hover:text-slate-900 transition-colors"><Heart size={20}/></button>
+        {/* Mobile Compact Nav Row */}
+        <div className="lg:hidden border-t border-[#ECE5D5] px-4 py-2 flex items-center gap-4 overflow-x-auto text-xs font-semibold text-[#57534E]">
+          <button
+            onClick={() => {
+              setActiveSection("quran");
+              setSurahDetail(null);
+            }}
+            className={`whitespace-nowrap shrink-0 cursor-pointer ${
+              activeSection === "quran" ? "text-[#14532D]" : ""
+            }`}
+          >
+            Al-Qur&apos;an
+          </button>
+          <button
+            onClick={() => {
+              setActiveSection("semantic");
+              setSurahDetail(null);
+            }}
+            className={`whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-1 ${
+              activeSection === "semantic" ? "text-[#14532D]" : ""
+            }`}
+          >
+            <Sparkles size={12} />
+            <span>Semantik</span>
+          </button>
+          <button
+            onClick={() => {
+              setActiveSection("doa");
+              setSurahDetail(null);
+            }}
+            className={`whitespace-nowrap shrink-0 cursor-pointer ${
+              activeSection === "doa" ? "text-[#14532D]" : ""
+            }`}
+          >
+            Doa &amp; Dzikir
+          </button>
+          <button
+            onClick={() => {
+              setActiveSection("tajwid");
+              setSurahDetail(null);
+            }}
+            className={`whitespace-nowrap shrink-0 cursor-pointer ${
+              activeSection === "tajwid" ? "text-[#14532D]" : ""
+            }`}
+          >
+            Panduan Tajwid
+          </button>
+          <button
+            onClick={() => scrollToSectionId("progres-tilawah")}
+            className="whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            Target Khatam
+          </button>
+          <button
+            onClick={() => scrollToSectionId("jadwal-shalat")}
+            className="whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            Jadwal Shalat
+          </button>
         </div>
       </header>
 
-      {/* Jump to Ayat Menu (Search Bar Mode) */}
-      {showJumpMenu && surahDetail && (
-        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-60 bg-white border border-slate-100 shadow-2xl rounded-3xl p-6 w-[90vw] max-w-sm animate-in fade-in zoom-in-95 duration-200">
-          <div className="flex justify-between items-center mb-4">
-            <h4 className="font-bold text-slate-800 flex items-center gap-2 text-sm">
-              <Hash size={16} className="text-blue-600" /> Lompat ke Ayat
-            </h4>
-            <button onClick={() => setShowJumpMenu(false)} className="text-slate-400 hover:text-slate-900"><X size={18}/></button>
-          </div>
-          <form onSubmit={handleJumpSubmit} className="relative">
-            <input 
-              autoFocus
-              type="number" 
-              min="1"
-              max={surahDetail.jumlahAyat}
-              placeholder={`Masukkan nomor ayat (1 - ${surahDetail.jumlahAyat})`}
-              className="w-full bg-slate-50 border border-slate-200 py-4 px-6 rounded-2xl outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/5 transition-all font-bold text-center text-lg"
-              value={jumpAyatInput}
-              onChange={(e) => setJumpAyatInput(e.target.value)}
-            />
-            <button 
-              type="submit"
-              className="mt-4 w-full bg-blue-600 text-white font-bold py-3 rounded-2xl hover:bg-blue-700 transition-colors shadow-lg shadow-blue-200"
+      {/* Main Content with Smooth Framer Motion Cross-Section Transitions */}
+      <main>
+        <AnimatePresence mode="wait">
+          {activeSection === "semantic" ? (
+            <motion.div
+              key="semantic-section"
+              variants={pageTransitionVariants}
+              initial="initial"
+              animate="animate"
+              exit="exit"
             >
-              Lompat Sekarang
-            </button>
-          </form>
-        </div>
-      )}
+              <SemanticSearchSection
+                onOpenSurahAndAyat={(surahNo, ayatNo) => {
+                  loadSurahDetail(surahNo, ayatNo);
+                }}
+                onNavigateToDoa={() => {
+                  setActiveSection("doa");
+                  window.scrollTo({ top: 0, behavior: "smooth" });
+                }}
+              />
+            </motion.div>
+          ) : activeSection === "doa" ? (
+            <motion.div
+              key="doa-section"
+              variants={pageTransitionVariants}
+              initial="initial"
+              animate="animate"
+              exit="exit"
+            >
+              <DoaDzikirSection />
+            </motion.div>
+          ) : activeSection === "tajwid" ? (
+            <motion.div
+              key="tajwid-section"
+              variants={pageTransitionVariants}
+              initial="initial"
+              animate="animate"
+              exit="exit"
+            >
+              <TajwidGuideSection />
+            </motion.div>
+          ) : loading ? (
+            <motion.div
+              key="loading-spinner"
+              variants={pageTransitionVariants}
+              initial="initial"
+              animate="animate"
+              exit="exit"
+              className="flex flex-col items-center justify-center min-h-[70vh] gap-3 text-[#78716C]"
+            >
+              <Loader2 className="animate-spin text-[#14532D]" size={36} />
+              <p className="text-xs font-semibold uppercase tracking-[0.2em]">
+                Memuat Mushaf...
+              </p>
+            </motion.div>
+          ) : errorMsg ? (
+            <motion.div
+              key="error-box"
+              variants={pageTransitionVariants}
+              initial="initial"
+              animate="animate"
+              exit="exit"
+              className="max-w-xl mx-auto px-6 py-20 text-center space-y-4"
+            >
+              <p className="text-sm font-medium text-[#7F1D1D]">{errorMsg}</p>
+              <button
+                onClick={() => fetchSurahList(quranLang)}
+                className="px-5 py-2.5 rounded-lg bg-[#14532D] text-[#FAF7F0] text-xs font-semibold hover:bg-[#166534] cursor-pointer"
+              >
+                Muat Ulang
+              </button>
+            </motion.div>
+          ) : surahDetail ? (
+            <motion.div
+              key={`surah-${surahDetail.nomor}-${surahDetail.lang}`}
+              variants={pageTransitionVariants}
+              initial="initial"
+              animate="animate"
+              exit="exit"
+            >
+              <MushafReader
+                surahDetail={surahDetail}
+                viewMode={viewMode}
+                setViewMode={setViewMode}
+                quranLang={quranLang}
+                onChangeLang={handleChangeLang}
+                mushafDark={mushafDark}
+                onToggleMushafDark={handleToggleMushafDark}
+                selectedQari={selectedQari}
+                setSelectedQari={setSelectedQari}
+                playingAudio={playingAudio}
+                isPlaying={isPlaying}
+                onToggleAudio={toggleAudio}
+                onBookmarkAyat={handleBookmarkAyat}
+                lastRead={lastRead}
+                tilawahProgress={tilawahProgress}
+                onToggleAyatRead={handleToggleAyatRead}
+                onMarkSurahRead={handleMarkSurahRead}
+                onBack={() => setSurahDetail(null)}
+                onNavigateSurah={(nomor) => loadSurahDetail(nomor)}
+                ayatRefs={ayatRefs}
+              />
+            </motion.div>
+          ) : (
+            <motion.div
+              key="quran-index"
+              variants={pageTransitionVariants}
+              initial="initial"
+              animate="animate"
+              exit="exit"
+              className="max-w-6xl mx-auto px-4 sm:px-6 py-8 md:py-10 space-y-10"
+            >
+              {/* Hero & Prayer Times Asymmetric Split */}
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch">
+                <section className="lg:col-span-2 bg-[#143D2B] text-[#FAF7F0] rounded-2xl p-7 md:p-10 flex flex-col justify-between gap-8 border border-[#1E523B]">
+                  <div className="space-y-6">
+                    <div className="text-xs font-medium tracking-wide text-[#D6CEBE]">
+                      <span>{locationName}</span>
+                      <span aria-hidden="true"> · </span>
+                      <span>
+                        {currentTime
+                          ? currentTime.toLocaleDateString("id-ID", {
+                              weekday: "long",
+                              day: "numeric",
+                              month: "long",
+                              year: "numeric",
+                            })
+                          : "---"}
+                      </span>
+                      <span aria-hidden="true"> · </span>
+                      <span className="tabular-nums">
+                        {currentTime
+                          ? currentTime.toLocaleTimeString("id-ID", {
+                              hour: "2-digit",
+                              minute: "2-digit",
+                              second: "2-digit",
+                            })
+                          : "--:--"}
+                      </span>
+                    </div>
 
-      <div className="pt-16">
-        {loading ? (
-          <div className="flex flex-col items-center justify-center min-h-[80vh] gap-4">
-            <Loader2 className="animate-spin text-blue-600" size={40} />
-            <p className="text-sm font-medium text-slate-400 tracking-widest uppercase">Memuat Mushaf...</p>
-          </div>
-        ) : !surahDetail ? (
-          <div className="max-w-6xl mx-auto px-6 py-10">
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
-              {/* Hero Section */}
-              <div className="lg:col-span-2 bg-linear-to-br from-slate-900 to-slate-800 rounded-[2.5rem] p-8 md:p-12 text-white shadow-2xl relative overflow-hidden flex flex-col justify-between min-h-80">
-                <div className="relative z-10">
-                  <div className="flex items-center gap-2 text-blue-400 mb-6 uppercase tracking-[0.2em] text-[10px] font-bold">
-                    <MapPin size={12}/> {locationName} • <Clock size={12}/> {isHydrated ? currentTime.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long' }) : '---'}
+                    {lastRead ? (
+                      <div className="space-y-3">
+                        <p className="text-xs uppercase tracking-[0.18em] text-[#E6C78B] font-semibold">
+                          Terakhir Dibaca
+                        </p>
+                        <h1 className="font-display text-4xl md:text-5xl font-semibold leading-tight text-balance">
+                          QS. {lastRead.namaSurah}, Ayat {lastRead.nomorAyat}
+                        </h1>
+                        <p className="text-sm text-[#DCE7DF] max-w-xl leading-relaxed">
+                          Mushaf standar LPMQ Isep Misbah dengan pewarnaan tajwid interaktif, pencarian semantik AI, mode malam, terjemahan Indonesia &amp; Inggris, serta target khatam.
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="space-y-4">
+                        <p className="mushaf-font text-4xl md:text-5xl text-[#F5E6C4] leading-normal">
+                          بِسْمِ اللّٰهِ الرَّحْمٰنِ الرَّحِيْمِ
+                        </p>
+                        <h1 className="font-display text-3xl md:text-4xl font-semibold leading-tight text-balance">
+                          Mushaf Al-Qur&apos;an, Tajwid &amp; Doa Harian
+                        </h1>
+                        <p className="text-sm text-[#DCE7DF] max-w-xl leading-relaxed">
+                          &ldquo;Dengan menyebut nama Allah Yang Maha Pengasih lagi Maha Penyayang.&rdquo;
+                        </p>
+                      </div>
+                    )}
                   </div>
-                  {lastRead ? (
-                    <div className="cursor-pointer group" onClick={() => loadSurahDetail(lastRead.nomorSurah)}>
-                      <p className="text-slate-400 text-sm mb-2">Lanjutkan Membaca</p>
-                      <h2 className="text-5xl font-bold mb-4 flex items-center gap-4 group-hover:translate-x-2 transition-transform leading-tight">
-                        {lastRead.namaSurah} <ChevronRight className="opacity-30" size={40}/>
+
+                  <div className="flex flex-wrap items-center gap-3 pt-2">
+                    <button
+                      onClick={() =>
+                        lastRead
+                          ? loadSurahDetail(lastRead.nomorSurah, lastRead.nomorAyat)
+                          : loadSurahDetail(1)
+                      }
+                      className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#E6C78B] text-[#1C1917] text-xs font-bold hover:bg-[#DFBA72] transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      <BookOpen size={15} />
+                      <span>{lastRead ? "Lanjutkan Membaca" : "Buka Mushaf Al-Fatihah"}</span>
+                      <ChevronRight size={15} />
+                    </button>
+                    <button
+                      onClick={() => {
+                        setActiveSection("semantic");
+                        window.scrollTo({ top: 0, behavior: "smooth" });
+                      }}
+                      className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-white/10 text-xs font-semibold text-[#FAF7F0] hover:bg-white/15 transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      <Sparkles size={14} className="text-[#E6C78B]" />
+                      <span>Pencarian Semantik</span>
+                    </button>
+                    <button
+                      onClick={() => {
+                        setActiveSection("doa");
+                        window.scrollTo({ top: 0, behavior: "smooth" });
+                      }}
+                      className="text-xs font-semibold text-[#DCE7DF] underline underline-offset-4 hover:text-[#FAF7F0] transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      Doa &amp; Dzikir
+                    </button>
+                  </div>
+                </section>
+
+                {/* Prayer Times Archival Card */}
+                <aside
+                  id="jadwal-shalat"
+                  className="bg-[#FCF9F2] border border-[#E5DEC9] rounded-2xl p-6 flex flex-col justify-between gap-5"
+                >
+                  <div className="flex items-center justify-between gap-2 border-b border-[#EFE9D8] pb-3.5">
+                    <div>
+                      <h2 className="font-display text-2xl font-semibold text-[#1C1917]">
+                        Jadwal Shalat
                       </h2>
-                      <div className="inline-flex items-center gap-2 px-4 py-1.5 bg-white/10 rounded-full text-xs font-bold uppercase tracking-wider">Ayat {lastRead.nomorAyat}</div>
+                      <p className="text-xs text-[#78716C]">{locationName}</p>
+                    </div>
+                    <form onSubmit={handleCitySearch} className="relative">
+                      <input
+                        type="text"
+                        placeholder="Cari kota..."
+                        value={searchCity}
+                        onChange={(e) => setSearchCity(e.target.value)}
+                        className="bg-[#F3EDE0] border border-[#DFD5C0] text-xs py-1.5 pl-3 pr-8 rounded-lg w-28 focus:w-36 transition-all outline-none focus:border-[#14532D] text-[#1C1917]"
+                      />
+                      <button
+                        type="submit"
+                        aria-label="Cari kota jadwal shalat"
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#78716C] hover:text-[#1C1917] cursor-pointer"
+                      >
+                        <Search size={13} />
+                      </button>
+                    </form>
+                  </div>
+
+                  {prayerTimes ? (
+                    <div className="grid grid-cols-2 gap-2.5">
+                      {[
+                        { label: "Imsak", time: prayerTimes.Imsak },
+                        { label: "Subuh", time: prayerTimes.Fajr },
+                        { label: "Dzuhur", time: prayerTimes.Dhuhr },
+                        { label: "Ashar", time: prayerTimes.Asr },
+                        { label: "Maghrib", time: prayerTimes.Maghrib },
+                        { label: "Isya", time: prayerTimes.Isha },
+                      ].map((p) => (
+                        <div
+                          key={p.label}
+                          className="bg-[#F5EFE2] border border-[#E7DEC8] px-3 py-2.5 rounded-xl flex items-center justify-between gap-2"
+                        >
+                          <span className="text-xs font-medium text-[#57534E]">{p.label}</span>
+                          <span className="text-sm font-bold text-[#1C1917] tabular-nums">
+                            {p.time}
+                          </span>
+                        </div>
+                      ))}
                     </div>
                   ) : (
-                    <div className="cursor-pointer" onClick={() => loadSurahDetail(1)}>
-                      <h2 className="text-5xl font-bold mb-4">بِسْمِ اللّٰهِ الرَّحْمٰنِ الرَّحِيْمِ</h2>
-                      <p className="text-slate-400 max-w-md italic">"Dengan menyebut nama Allah Yang Maha Pengasih lagi Maha Penyayang."</p>
+                    <div className="flex-1 flex items-center justify-center text-xs text-[#78716C] py-8">
+                      Memuat jadwal shalat...
                     </div>
                   )}
-                </div>
-                <div className="absolute -right-10 -bottom-10 w-64 h-64 bg-blue-500/10 rounded-full blur-3xl"></div>
+                </aside>
               </div>
 
-              {/* Widget Waktu Shalat */}
-              <div className="bg-white border border-slate-100 rounded-[2.5rem] p-8 shadow-sm flex flex-col">
-                <div className="flex items-center justify-between mb-6">
-                  <h3 className="font-bold text-slate-800 flex items-center gap-2"><Calendar size={18} className="text-blue-600"/> Waktu Shalat</h3>
-                  <form onSubmit={handleCitySearch} className="relative">
-                    <input 
-                      type="text" 
-                      placeholder="Cari Kota..."
-                      value={searchCity}
-                      onChange={(e) => setSearchCity(e.target.value)}
-                      className="bg-slate-50 border-none text-[10px] py-1 pl-3 pr-8 rounded-full w-24 focus:w-32 transition-all outline-none font-bold"
-                    />
-                    <Search size={12} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400"/>
-                  </form>
-                </div>
-                
-                {prayerTimes ? (
-                  <div className="grid grid-cols-2 gap-3 flex-1">
-                    {[
-                      {label: 'Imsyak', time: prayerTimes.Imsak},
-                      {label: 'Subuh', time: prayerTimes.Fajr},
-                      {label: 'Dzuhur', time: prayerTimes.Dhuhr},
-                      {label: 'Ashar', time: prayerTimes.Asr},
-                      {label: 'Maghrib', time: prayerTimes.Maghrib},
-                      {label: 'Isya', time: prayerTimes.Isha},
-                    ].map((p, idx) => (
-                      <div key={idx} className="bg-slate-50 p-3 rounded-2xl flex flex-col items-center justify-center border border-transparent hover:border-blue-100 transition-all">
-                        <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{p.label}</span>
-                        <span className="text-sm font-black text-slate-800">{p.time}</span>
-                      </div>
-                    ))}
+              {/* Semantic Search Quick Banner */}
+              <section className="bg-linear-to-r from-[#FCF9F2] to-[#F5EFE2] border border-[#E5DEC9] rounded-2xl p-6 flex flex-col md:flex-row md:items-center justify-between gap-5">
+                <div className="space-y-1.5">
+                  <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#8C6A2E]">
+                    <Sparkles size={14} className="text-[#14532D]" />
+                    <span>Pencarian Semantik Natural Al-Qur&apos;an &amp; Doa</span>
                   </div>
-                ) : (
-                  <div className="flex-1 flex items-center justify-center text-slate-300 italic text-sm">Memuat jadwal...</div>
-                )}
-              </div>
-            </div>
-
-            {/* Inspirasi Harian */}
-            {dailyInspiration && (
-              <div className="bg-amber-50/50 border border-amber-100 rounded-4xl p-8 mb-12 flex flex-col md:flex-row items-center gap-8">
-                <div className="w-12 h-12 bg-amber-100 rounded-2xl flex items-center justify-center text-amber-600 shrink-0">
-                  <Lightbulb size={24} />
+                  <h3 className="font-display text-2xl font-semibold text-[#1C1917]">
+                    Tanyakan Topik Apa Saja Menggunakan Bahasa Sehari-hari
+                  </h3>
                 </div>
-                <div className="flex-1 text-center md:text-left">
-                  <p className="text-amber-900 font-medium leading-relaxed mb-2">"{dailyInspiration.text}"</p>
-                  <p className="text-[10px] font-black text-amber-600 uppercase tracking-[0.2em]">{dailyInspiration.source}</p>
-                </div>
-                <button onClick={fetchDailyInspiration} className="p-3 text-amber-400 hover:text-amber-600 transition-all hover:rotate-180 duration-500">
-                  <RefreshCw size={20} />
-                </button>
-              </div>
-            )}
-
-            {/* Search */}
-            <div className="mb-8 flex flex-col md:flex-row md:items-center justify-between gap-4">
-              <h3 className="text-2xl font-bold text-slate-800">Daftar Surat</h3>
-              <div className="relative group">
-                <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-blue-600 transition-colors" size={18}/>
-                <input 
-                  type="text" 
-                  placeholder="Cari surat atau nomor..."
-                  className="bg-white border border-slate-200 py-3 pl-12 pr-6 rounded-2xl w-full md:w-80 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/5 transition-all"
-                  value={searchQuery}
-                  onChange={handleSearchSurah}
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {filteredSurahs.map(s => (
-                <button 
-                  key={s.nomor} 
-                  onClick={() => loadSurahDetail(s.nomor)}
-                  className="bg-white border border-slate-100 p-6 rounded-4xl text-left hover:border-blue-100 hover:shadow-xl hover:shadow-blue-500/5 transition-all group flex items-center justify-between"
+                <button
+                  onClick={() => {
+                    setActiveSection("semantic");
+                    window.scrollTo({ top: 0, behavior: "smooth" });
+                  }}
+                  className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#14532D] text-[#FAF7F0] text-xs font-semibold hover:bg-[#166534] transition-colors cursor-pointer shrink-0 shadow-xs"
                 >
-                  <div className="flex items-center gap-5">
-                    <div className="w-12 h-12 bg-slate-50 text-slate-400 rounded-2xl flex items-center justify-center font-bold text-sm group-hover:bg-blue-600 group-hover:text-white transition-all">
-                      {s.nomor}
-                    </div>
-                    <div>
-                      <h4 className="font-bold text-slate-900">{s.namaLatin}</h4>
-                      <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">{s.arti} • {s.jumlahAyat} Ayat</p>
-                    </div>
-                  </div>
-                  <span className="mushaf-font text-2xl text-slate-300 group-hover:text-blue-900 transition-colors">{s.nama}</span>
+                  <Sparkles size={15} />
+                  <span>Buka Pencarian Semantik</span>
+                  <ArrowRight size={14} />
                 </button>
-              ))}
-            </div>
-          </div>
-        ) : (
-          <div className="max-w-4xl mx-auto px-6 py-16">
-            <div className="text-center mb-16">
-              <p className="text-xs font-black text-blue-600 uppercase tracking-[0.4em] mb-4">{surahDetail.arti}</p>
-              <h1 className="mushaf-font text-7xl text-slate-900 mb-6">{surahDetail.nama}</h1>
-              <div className="h-1 w-20 bg-slate-200 mx-auto rounded-full"></div>
-            </div>
+              </section>
 
-            {viewMode === 'mushaf' ? (
-              <div className="mushaf-wrapper mushaf-font">
-                {surahDetail.nomor !== 1 && (
-                  <div className="text-center text-4xl mb-12 text-slate-800">بِسْمِ اللّٰهِ الرَّحْمٰنِ الرَّحِيْمِ</div>
-                )}
-                <div className="text-[42px] leading-[2.6]">
-                  {surahDetail.ayat.map((a) => {
-                    const isAyatActive = playingAudio?.ayat === a.nomorAyat;
-                    return (
-                      <React.Fragment key={a.nomorAyat}>
-                        <span 
-                          ref={(el) => { ayatRefs.current[a.nomorAyat] = el; }}
-                          className={`ayat-text ${isAyatActive ? 'ayat-active' : ''}`}
-                        >
-                          {a.teksArab}
-                        </span>
-                        <div 
-                          className={`ayat-number-box ${isAyatActive ? 'active-num' : ''}`}
-                          onClick={() => {
-                            toggleAudio(a);
-                            const bm = { nomorSurah: surahDetail.nomor, namaSurah: surahDetail.namaLatin, nomorAyat: a.nomorAyat };
-                            setLastRead(bm);
-                            localStorage.setItem('quran_bookmark_v1', JSON.stringify(bm));
-                          }}
-                        >
-                          <div className="ayat-number-bg"></div>
-                          <span className="ayat-number-val">{a.nomorAyat}</span>
-                        </div>
-                      </React.Fragment>
-                    );
-                  })}
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-12">
-                {surahDetail.ayat.map((a) => (
-                  <div 
-                    key={a.nomorAyat} 
-                    ref={(el) => { ayatRefs.current[a.nomorAyat] = el; }}
-                    className={`group flex flex-col gap-6 p-8 rounded-4xl transition-all border border-transparent ${playingAudio?.ayat === a.nomorAyat ? 'bg-blue-50 border-blue-100 shadow-xl' : 'hover:bg-white hover:shadow-xl hover:shadow-slate-200/50 hover:border-slate-100'}`}
+              {/* Daily Tilawah & Khatam Tracker */}
+              <TilawahTracker
+                progress={tilawahProgress}
+                onUpdateTarget={handleUpdateDailyTarget}
+                onLogManualAyahs={handleLogManualAyahs}
+                onResetProgress={handleResetTilawah}
+              />
+
+              {/* Daily Verse Inspiration */}
+              {dailyInspiration && (
+                <section className="bg-[#FCF9F2] border border-[#E5DEC9] rounded-2xl px-6 py-6 md:px-8 flex flex-col md:flex-row md:items-center justify-between gap-6">
+                  <div className="space-y-2.5 flex-1">
+                    <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#8C6A2E]">
+                      Renungan Ayat Hari Ini · {dailyInspiration.source}
+                    </p>
+                    {dailyInspiration.arabic && (
+                      <p className="mushaf-font text-2xl md:text-[28px] text-[#1C1917] leading-loose text-right">
+                        {dailyInspiration.arabic}
+                      </p>
+                    )}
+                    <p className="text-sm md:text-[15px] text-[#44403C] leading-relaxed">
+                      &ldquo;{dailyInspiration.text}&rdquo;
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => fetchDailyInspiration(quranLang)}
+                    className="self-start md:self-center inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#F3EDE0] text-xs font-semibold text-[#1C1917] hover:bg-[#EAE1CE] transition-colors cursor-pointer shrink-0"
+                    title="Ganti ayat inspirasi"
                   >
-                    <div className="flex items-center justify-between">
-                      <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-bold text-xs ${playingAudio?.ayat === a.nomorAyat ? 'bg-blue-600 text-white' : 'bg-slate-900 text-white'}`}>
-                        {a.nomorAyat}
-                      </div>
-                      <div className="flex gap-2">
-                        <button onClick={() => toggleAudio(a)} className={`p-2 transition-colors ${playingAudio?.ayat === a.nomorAyat ? 'text-blue-600' : 'text-slate-300 hover:text-blue-600'}`}>
-                          {playingAudio?.ayat === a.nomorAyat && isPlaying ? <Pause size={20}/> : <Play size={20}/>}
-                        </button>
-                      </div>
+                    <RefreshCw size={14} />
+                    <span>Ayat Lain</span>
+                  </button>
+                </section>
+              )}
+
+              {/* Surah Directory */}
+              <section className="space-y-6">
+                <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-[#E5DEC9] pb-4">
+                  <div>
+                    <h2 className="font-display text-3xl font-semibold text-[#1C1917]">
+                      {quranLang === "en" ? "Surah Index" : "Daftar Surat Al-Qur'an"}
+                    </h2>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-3">
+                    {/* Language Segmented Control (Indonesia / English) */}
+                    <div className="flex bg-[#EFE8D6] p-1 rounded-lg" role="group" aria-label="Pilih bahasa Al-Qur'an">
+                      <button
+                        onClick={() => handleChangeLang("id")}
+                        className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                          quranLang === "id"
+                            ? "bg-[#FCF9F2] text-[#14532D]"
+                            : "text-[#57534E] hover:text-[#1C1917]"
+                        }`}
+                      >
+                        Indonesia
+                      </button>
+                      <button
+                        onClick={() => handleChangeLang("en")}
+                        className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                          quranLang === "en"
+                            ? "bg-[#FCF9F2] text-[#14532D]"
+                            : "text-[#57534E] hover:text-[#1C1917]"
+                        }`}
+                      >
+                        English
+                      </button>
                     </div>
-                    <div className="mushaf-font text-4xl text-right text-slate-900 leading-loose">{a.teksArab}</div>
-                    <div className="space-y-2">
-                      <p className="text-blue-600 text-sm font-medium italic" dangerouslySetInnerHTML={{__html: a.teksLatin || ''}}></p>
-                      <p className="text-slate-600 leading-relaxed">{a.teksIndonesia}</p>
+
+                    <div className="flex bg-[#EFE8D6] p-1 rounded-lg">
+                      {(["Semua", "Mekah", "Madinah"] as const).map((rev) => (
+                        <button
+                          key={rev}
+                          onClick={() => setRevelationFilter(rev)}
+                          className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                            revelationFilter === rev
+                              ? "bg-[#FCF9F2] text-[#14532D]"
+                              : "text-[#57534E] hover:text-[#1C1917]"
+                          }`}
+                        >
+                          {rev === "Mekah"
+                            ? quranLang === "en"
+                              ? "Meccan"
+                              : "Makkiyah"
+                            : rev === "Madinah"
+                            ? quranLang === "en"
+                              ? "Medinan"
+                              : "Madaniyah"
+                            : quranLang === "en"
+                            ? "All"
+                            : "Semua"}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="relative">
+                      <Search
+                        size={16}
+                        className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#78716C]"
+                      />
+                      <input
+                        type="text"
+                        placeholder={quranLang === "en" ? "Search surah or number..." : "Cari surat atau nomor..."}
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        className="bg-[#FCF9F2] border border-[#DFD5C0] py-2 pl-10 pr-4 rounded-xl w-full sm:w-64 text-sm outline-none focus:border-[#14532D] transition-colors"
+                      />
                     </div>
                   </div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
+                </div>
 
-        {/* Footer */}
-        <footer className="mt-40 mb-20 px-6">
-          <div className="max-w-xl mx-auto text-center relative pt-16 border-t border-slate-100">
-            <div className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-[#FAFAFA] px-6">
-              <Heart className="text-red-500 animate-pulse" fill="currentColor" size={28} />
-            </div>
-            <div className="space-y-6">
-              <p className="text-slate-600 text-lg md:text-xl font-light italic leading-relaxed">
-                "Cahaya Al-Qur'an ini didekasikan dengan sepenuh cinta untuk keteduhan hatiku, <span className="font-bold not-italic gradient-text">Nikmatus Sholikah</span>, serta pelita masa depanku, <span className="font-bold not-italic gradient-text">Altaïr Ibnu Sina</span>."
-              </p>
-              <div className="inline-block bg-slate-100/80 px-8 py-2.5 rounded-full">
-                <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.4em]">
-                  © 2026 Dari hati seorang ayah untuk keluarga kecilnya
-                </p>
-              </div>
-            </div>
-          </div>
-        </footer>
-      </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {filteredSurahs.map((s) => (
+                    <button
+                      key={s.nomor}
+                      onClick={() => loadSurahDetail(s.nomor)}
+                      className="bg-[#FCF9F2] border border-[#E5DEC9] p-5 rounded-2xl text-left hover:border-[#C9A96E] hover:bg-[#FAF4E8] transition-colors group flex items-center justify-between gap-4 cursor-pointer"
+                    >
+                      <span className="flex items-center gap-4 min-w-0">
+                        <span className="w-10 h-10 bg-[#F3EDE0] text-[#57534E] rounded-xl flex items-center justify-center font-bold text-xs tabular-nums group-hover:bg-[#14532D] group-hover:text-[#FAF7F0] transition-colors shrink-0">
+                          {s.nomor}
+                        </span>
+                        <span className="block min-w-0">
+                          <span className="block font-semibold text-base text-[#1C1917] truncate">
+                            {s.namaLatin}
+                          </span>
+                          <span className="block text-xs text-[#78716C] truncate">
+                            {s.arti} ·{" "}
+                            <span className="tabular-nums">
+                              {s.jumlahAyat} {quranLang === "en" ? "Ayahs" : "Ayat"}
+                            </span>
+                          </span>
+                        </span>
+                      </span>
+                      <span className="mushaf-font text-2xl text-[#57534E] group-hover:text-[#14532D] transition-colors shrink-0">
+                        {s.nama}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </main>
 
-      {/* Audio Player Popover */}
+      {/* Quiet Editorial Footer */}
+      <footer className="mt-24 mb-24 px-6">
+        <div className="max-w-2xl mx-auto text-center pt-10 border-t border-[#E5DEC9] space-y-4">
+          <p className="font-display text-xl md:text-2xl italic text-[#44403C] leading-relaxed">
+            &ldquo;Cahaya Al-Qur&apos;an ini didedikasikan dengan sepenuh cinta untuk keteduhan hatiku,{" "}
+            <span className="font-semibold not-italic text-[#14532D]">Nikmatus Sholikah</span>, serta pelita masa depanku,{" "}
+            <span className="font-semibold not-italic text-[#14532D]">Altaïr Ibnu Sina</span>.&rdquo;
+          </p>
+          <p className="text-xs text-[#78716C]">
+            © 2026 Nurul Qur&apos;an Digital · Dari hati seorang ayah untuk keluarga kecilnya
+          </p>
+        </div>
+      </footer>
+
+      {/* Floating Audio Player Bar */}
       {playingAudio && (
-        <div className="fixed bottom-8 inset-x-0 flex justify-center z-60 px-6">
-          <div className="bg-white/90 backdrop-blur-xl shadow-2xl border border-slate-100 rounded-4xl px-8 py-4 flex items-center gap-8 animate-in slide-in-from-bottom-10">
-            <div className="flex items-center gap-4 border-r border-slate-100 pr-8">
-              <div className="w-10 h-10 bg-blue-600 rounded-xl flex items-center justify-center text-white"><Volume2 size={20}/></div>
-              <div className="text-left">
-                <p className="text-[10px] font-black text-blue-600 uppercase tracking-widest leading-none mb-1">{surahDetail?.namaLatin}</p>
-                <p className="text-sm font-bold text-slate-900">Ayat {playingAudio.ayat}</p>
+        <div className="fixed bottom-5 inset-x-0 flex justify-center z-60 px-4">
+          <div className="bg-[#1C1917] text-[#FAF7F0] border border-[#3E3935] shadow-2xl rounded-2xl px-5 py-3 flex items-center gap-5 max-w-lg w-full justify-between">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-9 h-9 bg-[#14532D] rounded-lg flex items-center justify-center text-[#E6C78B] shrink-0">
+                <Volume2 size={18} />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-[#E6C78B] truncate">
+                  {surahDetail?.namaLatin || `Surat ${playingAudio.surahNo}`} · Ayat{" "}
+                  <span className="tabular-nums">{playingAudio.ayat}</span>
+                </p>
+                <p className="text-[11px] text-[#D6D3D1] truncate">{activeQariName}</p>
               </div>
             </div>
-            <div className="flex items-center gap-6">
-              <button onClick={() => setIsAutoPlay(!isAutoPlay)} className={`p-2 transition-colors ${isAutoPlay ? 'text-blue-600' : 'text-slate-300'}`} title="Putar Otomatis"><Repeat size={20}/></button>
-              <button onClick={() => isPlaying ? audioRef.current?.pause() : audioRef.current?.play()} className="w-12 h-12 bg-blue-600 text-white rounded-2xl flex items-center justify-center hover:scale-105 transition-all shadow-lg shadow-blue-200">
-                {isPlaying ? <Pause size={24} fill="currentColor"/> : <Play size={24} fill="currentColor" className="ml-1"/>}
+
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                onClick={() => setIsAutoPlay((v) => !v)}
+                className={`p-2 rounded-lg transition-colors cursor-pointer ${
+                  isAutoPlay ? "text-[#E6C78B] bg-white/10" : "text-[#A8A29E] hover:text-white"
+                }`}
+                title="Putar otomatis ayat berikutnya"
+                aria-label="Toggle putar otomatis"
+              >
+                <Repeat size={16} />
               </button>
-              <button onClick={() => setPlayingAudio(null)} className="p-2 text-slate-300 hover:text-slate-900 transition-colors"><X size={20}/></button>
+              <button
+                onClick={() => {
+                  if (!audioRef.current) return;
+                  if (isPlaying) {
+                    audioRef.current.pause();
+                    setIsPlaying(false);
+                  } else {
+                    audioRef.current.play().catch(() => {});
+                    setIsPlaying(true);
+                  }
+                }}
+                className="w-10 h-10 bg-[#14532D] hover:bg-[#166534] text-[#FAF7F0] rounded-xl flex items-center justify-center transition-colors cursor-pointer"
+                aria-label={isPlaying ? "Jeda audio" : "Putar audio"}
+              >
+                {isPlaying ? <Pause size={18} /> : <Play size={18} className="ml-0.5" />}
+              </button>
+              <button
+                onClick={closeAudioPlayer}
+                className="p-2 text-[#A8A29E] hover:text-white transition-colors cursor-pointer"
+                aria-label="Tutup pemutar audio"
+              >
+                <X size={16} />
+              </button>
             </div>
           </div>
         </div>

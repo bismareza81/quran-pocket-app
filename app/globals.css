@@ -1,26 +1,138 @@
 @import "tailwindcss";
 
+@font-face {
+  font-family: "LPMQ Isep Misbah";
+  src:
+    url("/fonts/LPMQ-Isep-Misbah.woff") format("woff"),
+    url("/fonts/LPMQ-Isep-Misbah.ttf") format("truetype");
+  font-weight: normal;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #faf7f0;
+  --foreground: #1c1917;
+  --paper: #fcf9f2;
+  --paper-muted: #f3ede0;
+  --ink-emerald: #14532d;
+  --gold-ornament: #b08840;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --font-sans: var(--font-sans);
+  --font-display: var(--font-display);
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+}
+
+.font-display {
+  font-family: var(--font-display), Georgia, serif;
+}
+
+.mushaf-font {
+  font-family: "LPMQ Isep Misbah", "Amiri", "Traditional Arabic", serif;
+  direction: rtl;
+  font-feature-settings: "liga" 1, "calt" 1, "kern" 1;
+}
+
+.mushaf-wrapper {
+  text-align: justify;
+  text-align-last: center;
+  word-spacing: 2px;
+}
+
+.mushaf-page-frame {
+  background: #fcf9f2;
+  border: 1.5px solid #c9a96e;
+  box-shadow:
+    inset 0 0 0 5px #fcf9f2,
+    inset 0 0 0 6.5px #d9c297,
+    0 20px 50px -24px rgba(41, 37, 36, 0.14);
+}
+
+.surah-header-frame {
+  background: linear-gradient(180deg, #f7f0e2 0%, #fcf9f2 50%, #f7f0e2 100%);
+  border-top: 1.5px solid #c9a96e;
+  border-bottom: 1.5px solid #c9a96e;
+  box-shadow:
+    inset 0 3px 0 0 #fcf9f2,
+    inset 0 4px 0 0 #dfd0b0,
+    inset 0 -3px 0 0 #fcf9f2,
+    inset 0 -4px 0 0 #dfd0b0;
+}
+
+.mushaf-page-frame-dark {
+  background: #181c19;
+  border: 1.5px solid #8f723b;
+  box-shadow:
+    inset 0 0 0 5px #181c19,
+    inset 0 0 0 6.5px #4a3e27,
+    0 24px 56px -24px rgba(0, 0, 0, 0.7);
+}
+
+.surah-header-frame-dark {
+  background: linear-gradient(180deg, #1f2520 0%, #181c19 50%, #1f2520 100%);
+  border-top: 1.5px solid #8f723b;
+  border-bottom: 1.5px solid #8f723b;
+  box-shadow:
+    inset 0 3px 0 0 #181c19,
+    inset 0 4px 0 0 #4a3e27,
+    inset 0 -3px 0 0 #181c19,
+    inset 0 -4px 0 0 #4a3e27;
+}
+
+.ayat-text {
+  display: inline;
+  margin: 0;
+  padding: 2px 0;
+  transition: background-color 0.2s ease;
+}
+
+.ayat-active {
+  background-color: rgba(180, 136, 64, 0.16);
+  border-radius: 6px;
+}
+
+.tajwid-span {
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, opacity 0.15s ease;
+}
+
+.tajwid-span:hover {
+  text-decoration: underline;
+  text-underline-offset: 6px;
+  text-decoration-thickness: 1.5px;
+}
+
+.ayat-rosette-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin: 0 8px;
+  position: relative;
+  vertical-align: middle;
+  cursor: pointer;
+  transition: transform 0.15s ease;
+}
+
+.ayat-rosette-btn:hover {
+  transform: scale(1.08);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ayat-rosette-btn,
+  .tajwid-span,
+  .ayat-text {
+    transition: none;
+  }
 }
