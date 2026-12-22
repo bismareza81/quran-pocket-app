@@ -28,6 +28,7 @@ import {
 import {
   Ayat,
   AyatBookmark,
+  MUHAMMAD_TAHA_SURAHS,
   QARI_OPTIONS,
   QariCode,
   QuranLang,
@@ -712,6 +713,25 @@ export default function MushafReader({
               </div>
             </div>
           </div>
+
+          {selectedQari === "07" && (
+            <div
+              className={`flex items-center gap-2 px-3 py-2 rounded-lg text-xs border ${
+                mushafDark
+                  ? "bg-[#1A241E] border-[#2E4235] text-[#D8E5DC]"
+                  : mushafTheme === "sepia"
+                  ? "bg-[#EFE3CA] border-[#D5BF93] text-[#4A3B23]"
+                  : "bg-[#F3EDE0] border-[#DFD5C0] text-[#44403C]"
+              }`}
+            >
+              <Info size={14} className={mushafDark ? "text-[#E6C78B] shrink-0" : "text-[#8C6A2E] shrink-0"} />
+              <span>
+                {MUHAMMAD_TAHA_SURAHS.has(surahDetail.nomor)
+                  ? "Muhammad Taha Al-Junaid tersedia sebagai rekaman per surat penuh."
+                  : "Muhammad Taha Al-Junaid mencakup 65 surat pilihan (termasuk Al-Fatihah, Al-Baqarah, Al-Kahf, Juz 29 & 30). Surat ini otomatis diputar dengan Misyari Rasyid Al-Afasi."}
+              </span>
+            </div>
+          )}
 
           {/* Collapsible Display & Typography Panel */}
           {showDisplayPanel && (

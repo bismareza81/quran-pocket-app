@@ -21,8 +21,7 @@ import {
   AudioTimestampBookmark,
   Ayat,
   AyatBookmark,
-  getChildQariAyatUrl,
-  getChildQariFullSurahUrl,
+  getMuhammadTahaFullSurahUrl,
   HijriDateInfo,
   QARI_OPTIONS,
   QariCode,
@@ -637,9 +636,42 @@ export default function App() {
   const toggleAudio = useCallback(
     async (ayat: Ayat) => {
       if (!audioRef.current || !surahDetail) return;
+      // Muhammad Taha Al-Junaid tersedia sebagai rekaman per-surat penuh (65 surat)
+      if (selectedQari === "07") {
+        const tahaFullUrl = getMuhammadTahaFullSurahUrl(surahDetail.nomor);
+        if (tahaFullUrl) {
+          if (playingAudio?.url === tahaFullUrl && playingAudio.isFullSurah) {
+            if (isPlaying) {
+              audioRef.current.pause();
+              setIsPlaying(false);
+            } else {
+              audioRef.current.playbackRate = playbackSpeed;
+              audioRef.current.play().catch(() => {});
+              setIsPlaying(true);
+            }
+            return;
+          }
+          audioRef.current.pause();
+          pendingSeekRef.current = null;
+          audioRef.current.src = tahaFullUrl;
+          audioRef.current.playbackRate = playbackSpeed;
+          setAudioCurrentTime(0);
+          setAudioDuration(0);
+          setPlayingAudio({
+            ayat: 0,
+            url: tahaFullUrl,
+            surahNo: surahDetail.nomor,
+            surahName: surahDetail.namaLatin,
+            isFullSurah: true,
+          });
+          audioRef.current.play().catch(() => {});
+          setIsPlaying(true);
+          return;
+        }
+      }
       const url =
         selectedQari === "07"
-          ? getChildQariAyatUrl(surahDetail.nomor, ayat.nomorAyat)
+          ? ayat.audio?.["05"] || ayat.audio?.["04"] || ""
           : ayat.audio?.[selectedQari] || ayat.audio?.["04"] || ayat.audio?.["03"] || "";
       if (!url) return;
 
@@ -679,9 +711,11 @@ export default function App() {
 
   const playFullSurah = useCallback(() => {
     if (!audioRef.current || !surahDetail) return;
+    const tahaUrl =
+      selectedQari === "07" ? getMuhammadTahaFullSurahUrl(surahDetail.nomor) : null;
     const url =
       selectedQari === "07"
-        ? getChildQariFullSurahUrl(surahDetail.nomor)
+        ? tahaUrl || surahDetail.audioFull?.["05"] || surahDetail.audioFull?.["04"] || ""
         : surahDetail.audioFull?.[selectedQari] ||
           surahDetail.audioFull?.["04"] ||
           surahDetail.audioFull?.["03"] ||
@@ -769,10 +803,29 @@ export default function App() {
     }
 
     let url = "";
+    let resolvedFullSurah = bm.isFullSurah;
+    let resolvedAyat = bm.ayatNo;
     if (bm.qariCode === "07") {
-      url = bm.isFullSurah
-        ? getChildQariFullSurahUrl(bm.surahNo)
-        : getChildQariAyatUrl(bm.surahNo, bm.ayatNo);
+      const tahaUrl = getMuhammadTahaFullSurahUrl(bm.surahNo);
+      if (tahaUrl) {
+        url = tahaUrl;
+        resolvedFullSurah = true;
+        resolvedAyat = 0;
+      } else {
+        try {
+          const res = await fetch(`${API_BASE_ID}/surat/${bm.surahNo}`);
+          const json = await res.json();
+          const raw = json?.data;
+          if (bm.isFullSurah) {
+            url = raw?.audioFull?.["05"] || raw?.audioFull?.["04"] || "";
+          } else {
+            const found = raw?.ayat?.find((a: Ayat) => a.nomorAyat === bm.ayatNo);
+            url = found?.audio?.["05"] || found?.audio?.["04"] || "";
+          }
+        } catch {
+          return;
+        }
+      }
     } else if (surahDetail && surahDetail.nomor === bm.surahNo) {
       if (bm.isFullSurah) {
         url = surahDetail.audioFull?.[bm.qariCode] || surahDetail.audioFull?.["04"] || "";
@@ -803,11 +856,11 @@ export default function App() {
     audioEl.playbackRate = playbackSpeed;
     setAudioCurrentTime(bm.timeSeconds);
     setPlayingAudio({
-      ayat: bm.ayatNo,
+      ayat: resolvedAyat,
       url,
       surahNo: bm.surahNo,
       surahName: bm.surahName,
-      isFullSurah: bm.isFullSurah,
+      isFullSurah: resolvedFullSurah,
     });
     audioEl.play().catch(() => {});
     setIsPlaying(true);

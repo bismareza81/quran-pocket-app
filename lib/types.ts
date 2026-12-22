@@ -60,7 +60,7 @@ export const QARI_OPTIONS: { code: QariCode; name: string }[] = [
   { code: '04', name: 'Ibrahim Al-Dossari' },
   { code: '05', name: 'Misyari Rasyid Al-Afasi' },
   { code: '06', name: 'Yasser Al-Dosari' },
-  { code: '07', name: 'Al-Minshawi & Anak-Anak (Muallim)' },
+  { code: '07', name: 'Muhammad Taha Al-Junaid (65 Surat)' },
 ];
 
 export type AudioTimestampBookmark = {
@@ -75,16 +75,21 @@ export type AudioTimestampBookmark = {
   savedAt: number;
 };
 
+// Daftar 65 surat yang tersedia di rekaman Muhammad Taha Al-Junaid (Archive.org)
+export const MUHAMMAD_TAHA_SURAHS = new Set<number>([
+  1, 2, 18, 39, 40, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57,
+  67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83,
+  84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100,
+  101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114,
+]);
+
 function pad3(n: number): string {
   return String(n).padStart(3, '0');
 }
 
-export function getChildQariAyatUrl(surahNo: number, ayatNo: number): string {
-  return `https://everyayah.com/data/Minshawy_Teacher_128kbps/${pad3(surahNo)}${pad3(ayatNo)}.mp3`;
-}
-
-export function getChildQariFullSurahUrl(surahNo: number): string {
-  return `https://cdn.mp3quran.net/audio/muhammad-minshawi/r3/${pad3(surahNo)}.mp3`;
+export function getMuhammadTahaFullSurahUrl(surahNo: number): string | null {
+  if (!MUHAMMAD_TAHA_SURAHS.has(surahNo)) return null;
+  return `https://archive.org/download/muhammad_taha_aljunaid/${pad3(surahNo)}.mp3`;
 }
 
 export type VectorResultType = 'surat' | 'ayat' | 'tafsir' | 'doa';
