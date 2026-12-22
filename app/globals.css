@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @font-face {
   font-family: "LPMQ Isep Misbah";
@@ -19,6 +20,15 @@
   --gold-ornament: #b08840;
 }
 
+.dark {
+  --background: #101311;
+  --foreground: #efe9da;
+  --paper: #181c19;
+  --paper-muted: #222723;
+  --ink-emerald: #34d399;
+  --gold-ornament: #d4b26a;
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -30,6 +40,7 @@ body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+  transition: background-color 0.2s ease, color 0.2s ease;
 }
 
 .font-display {
@@ -88,6 +99,45 @@ body {
     inset 0 -4px 0 0 #4a3e27;
 }
 
+.mushaf-page-frame-sepia {
+  background: #f4ebd6;
+  border: 1.5px solid #b89154;
+  box-shadow:
+    inset 0 0 0 5px #f4ebd6,
+    inset 0 0 0 6.5px #cbb07c,
+    0 20px 50px -24px rgba(72, 48, 16, 0.18);
+}
+
+.surah-header-frame-sepia {
+  background: linear-gradient(180deg, #ebe0c4 0%, #f4ebd6 50%, #ebe0c4 100%);
+  border-top: 1.5px solid #b89154;
+  border-bottom: 1.5px solid #b89154;
+  box-shadow:
+    inset 0 3px 0 0 #f4ebd6,
+    inset 0 4px 0 0 #cbb07c,
+    inset 0 -3px 0 0 #f4ebd6,
+    inset 0 -4px 0 0 #cbb07c;
+}
+
+.mushaf-page-frame-oled {
+  background: #000000;
+  border: 1.5px solid #9e824b;
+  box-shadow:
+    inset 0 0 0 5px #000000,
+    inset 0 0 0 6.5px #4a3d25;
+}
+
+.surah-header-frame-oled {
+  background: linear-gradient(180deg, #101210 0%, #050606 50%, #101210 100%);
+  border-top: 1.5px solid #9e824b;
+  border-bottom: 1.5px solid #9e824b;
+  box-shadow:
+    inset 0 3px 0 0 #050606,
+    inset 0 4px 0 0 #4a3d25,
+    inset 0 -3px 0 0 #050606,
+    inset 0 -4px 0 0 #4a3d25;
+}
+
 .ayat-text {
   display: inline;
   margin: 0;
@@ -98,6 +148,12 @@ body {
 .ayat-active {
   background-color: rgba(180, 136, 64, 0.16);
   border-radius: 6px;
+}
+
+.ayat-active-oled {
+  background-color: rgba(230, 199, 139, 0.2);
+  border-radius: 6px;
+  box-shadow: 0 0 0 2px rgba(230, 199, 139, 0.28);
 }
 
 .tajwid-span {

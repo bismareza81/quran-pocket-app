@@ -172,19 +172,19 @@ export default function DoaDzikirSection() {
   return (
     <section className="max-w-6xl mx-auto px-6 py-10 space-y-8">
       {/* Section Header */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-[#E5DEC9] pb-6">
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-[#E5DEC9] dark:border-[#2C332D] pb-6">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#8C6A2E] mb-2">
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#8C6A2E] dark:text-[#E6C78B] mb-2">
             Kumpulan Doa &amp; Dzikir Harian
           </p>
-          <h2 className="font-display text-3xl md:text-4xl font-semibold text-[#1C1917] text-balance">
+          <h2 className="font-display text-3xl md:text-4xl font-semibold text-[#1C1917] dark:text-[#EFE9DA] text-balance">
             Doa Shahih &amp; Lafal Dzikir
           </h2>
-          <p className="text-sm text-[#57534E] mt-2 max-w-2xl leading-relaxed">
+          <p className="text-sm text-[#57534E] dark:text-[#A8A29E] mt-2 max-w-2xl leading-relaxed">
             Lengkap dengan teks Arab standar LPMQ, transliterasi, terjemahan Indonesia, riwayat hadits, serta penghitung dzikir.
           </p>
         </div>
-        <div className="text-xs font-medium text-[#57534E] tabular-nums">
+        <div className="text-xs font-medium text-[#57534E] dark:text-[#A8A29E] tabular-nums">
           {items.length > 0 ? `${filteredItems.length} dari ${items.length} Bacaan` : "Memuat koleksi..."}
         </div>
       </div>
@@ -204,7 +204,7 @@ export default function DoaDzikirSection() {
                 className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   active
                     ? "bg-[#14532D] text-[#FAF7F0]"
-                    : "bg-[#F3EDE0] text-[#44403C] hover:bg-[#EAE1CE]"
+                    : "bg-[#F3EDE0] dark:bg-[#232924] text-[#44403C] dark:text-[#D6D0C4] hover:bg-[#EAE1CE] dark:hover:bg-[#2C342E]"
                 }`}
               >
                 {tab}
@@ -218,7 +218,7 @@ export default function DoaDzikirSection() {
           <div className="md:col-span-2 relative">
             <Search
               size={16}
-              className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#78716C]"
+              className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#78716C] dark:text-[#A8A29E]"
             />
             <input
               type="text"
@@ -228,7 +228,7 @@ export default function DoaDzikirSection() {
                 setVisibleCount(24);
               }}
               placeholder="Cari doa atau dzikir (misal: tidur, istighfar, safar, orang tua)..."
-              className="w-full bg-[#FCF9F2] border border-[#DFD5C0] rounded-xl py-2.5 pl-10 pr-4 text-sm text-[#1C1917] placeholder:text-[#A8A29E] outline-none focus:border-[#14532D] focus:ring-2 focus:ring-[#14532D]/10 transition-all"
+              className="w-full bg-[#FCF9F2] dark:bg-[#181C19] border border-[#DFD5C0] dark:border-[#313832] rounded-xl py-2.5 pl-10 pr-4 text-sm text-[#1C1917] dark:text-[#EFE9DA] placeholder:text-[#A8A29E] dark:placeholder:text-[#78716C] outline-none focus:border-[#14532D] focus:ring-2 focus:ring-[#14532D]/10 transition-all"
             />
           </div>
           <select
@@ -238,7 +238,7 @@ export default function DoaDzikirSection() {
               setSelectedGroup(e.target.value);
               setVisibleCount(24);
             }}
-            className="bg-[#FCF9F2] border border-[#DFD5C0] rounded-xl py-2.5 px-3.5 text-sm text-[#1C1917] outline-none focus:border-[#14532D] cursor-pointer"
+            className="bg-[#FCF9F2] dark:bg-[#181C19] border border-[#DFD5C0] dark:border-[#313832] rounded-xl py-2.5 px-3.5 text-sm text-[#1C1917] dark:text-[#EFE9DA] outline-none focus:border-[#14532D] cursor-pointer"
           >
             {allGroups.map((g) => (
               <option key={g} value={g}>
@@ -251,13 +251,13 @@ export default function DoaDzikirSection() {
 
       {/* Loading / Error / Empty / List */}
       {loading ? (
-        <div className="py-20 flex flex-col items-center justify-center gap-3 text-[#78716C]">
-          <Loader2 className="animate-spin text-[#14532D]" size={32} />
+        <div className="py-20 flex flex-col items-center justify-center gap-3 text-[#78716C] dark:text-[#A8A29E]">
+          <Loader2 className="animate-spin text-[#14532D] dark:text-[#34D399]" size={32} />
           <p className="text-sm font-medium">Memuat Doa &amp; Dzikir dari equran.id...</p>
         </div>
       ) : errorMsg ? (
-        <div className="bg-[#FCF9F2] border border-[#E5DEC9] rounded-2xl p-8 text-center space-y-4">
-          <p className="text-sm text-[#7F1D1D] font-medium">{errorMsg}</p>
+        <div className="bg-[#FCF9F2] dark:bg-[#181C19] border border-[#E5DEC9] dark:border-[#2C332D] rounded-2xl p-8 text-center space-y-4">
+          <p className="text-sm text-[#7F1D1D] dark:text-[#FCA5A5] font-medium">{errorMsg}</p>
           <button
             onClick={fetchDoa}
             className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#14532D] text-[#FAF7F0] text-xs font-semibold hover:bg-[#166534] transition-colors cursor-pointer"
@@ -266,9 +266,11 @@ export default function DoaDzikirSection() {
           </button>
         </div>
       ) : filteredItems.length === 0 ? (
-        <div className="bg-[#FCF9F2] border border-[#E5DEC9] rounded-2xl p-12 text-center space-y-3">
-          <p className="font-display text-2xl text-[#1C1917]">Bacaan tidak ditemukan</p>
-          <p className="text-sm text-[#78716C]">
+        <div className="bg-[#FCF9F2] dark:bg-[#181C19] border border-[#E5DEC9] dark:border-[#2C332D] rounded-2xl p-12 text-center space-y-3">
+          <p className="font-display text-2xl text-[#1C1917] dark:text-[#EFE9DA]">
+            Bacaan tidak ditemukan
+          </p>
+          <p className="text-sm text-[#78716C] dark:text-[#A8A29E]">
             Ubah kata kunci pencarian atau pilih kategori doa lainnya.
           </p>
         </div>
@@ -284,17 +286,17 @@ export default function DoaDzikirSection() {
               return (
                 <article
                   key={item.id}
-                  className="bg-[#FCF9F2] border border-[#E5DEC9] rounded-2xl p-6 md:p-8 space-y-5 hover:border-[#C9A96E] transition-colors"
+                  className="bg-[#FCF9F2] dark:bg-[#181C19] border border-[#E5DEC9] dark:border-[#2C332D] rounded-2xl p-6 md:p-8 space-y-5 hover:border-[#C9A96E] dark:hover:border-[#8F723B] transition-colors"
                 >
                   {/* Quiet Unboxed Header Metadata + Actions */}
-                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b border-[#EFE9D8] pb-4">
+                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b border-[#EFE9D8] dark:border-[#2C332D] pb-4">
                     <div className="space-y-1">
-                      <p className="text-xs font-medium text-[#78716C]">
+                      <p className="text-xs font-medium text-[#78716C] dark:text-[#A8A29E]">
                         <span>{item.grup}</span>
                         <span aria-hidden="true"> · </span>
                         <span className="tabular-nums">#{item.id}</span>
                       </p>
-                      <h3 className="font-display text-2xl font-semibold text-[#1C1917]">
+                      <h3 className="font-display text-2xl font-semibold text-[#1C1917] dark:text-[#EFE9DA]">
                         {item.nama}
                       </h3>
                     </div>
@@ -302,10 +304,14 @@ export default function DoaDzikirSection() {
                     <div className="flex items-center gap-2 shrink-0">
                       <button
                         onClick={() => copyDoa(item)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-[#F3EDE0] text-[#44403C] hover:bg-[#EAE1CE] transition-colors cursor-pointer whitespace-nowrap"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-[#F3EDE0] dark:bg-[#232924] text-[#44403C] dark:text-[#D6D0C4] hover:bg-[#EAE1CE] dark:hover:bg-[#2C342E] transition-colors cursor-pointer whitespace-nowrap"
                         title="Salin doa"
                       >
-                        {isCopied ? <Check size={14} className="text-[#14532D]" /> : <Copy size={14} />}
+                        {isCopied ? (
+                          <Check size={14} className="text-[#14532D] dark:text-[#6EE7B7]" />
+                        ) : (
+                          <Copy size={14} />
+                        )}
                         {isCopied ? "Tersalin" : "Salin"}
                       </button>
                       <button
@@ -313,7 +319,7 @@ export default function DoaDzikirSection() {
                         className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
                           isSaved
                             ? "bg-[#14532D] text-[#FAF7F0]"
-                            : "bg-[#F3EDE0] text-[#44403C] hover:bg-[#EAE1CE]"
+                            : "bg-[#F3EDE0] dark:bg-[#232924] text-[#44403C] dark:text-[#D6D0C4] hover:bg-[#EAE1CE] dark:hover:bg-[#2C342E]"
                         }`}
                         title={isSaved ? "Hapus dari tersimpan" : "Simpan doa"}
                       >
@@ -324,22 +330,22 @@ export default function DoaDzikirSection() {
                   </div>
 
                   {/* Arabic Text in LPMQ Isep Misbah */}
-                  <div className="mushaf-font text-3xl md:text-[34px] leading-[2.45] text-right text-[#1C1917] py-2">
+                  <div className="mushaf-font text-3xl md:text-[34px] leading-[2.45] text-right text-[#1C1917] dark:text-[#EFE9DA] py-2">
                     {item.ar}
                   </div>
 
                   {/* Transliteration & Translation */}
                   <div className="space-y-2.5 max-w-4xl">
-                    <p className="text-sm font-medium italic text-[#14532D] leading-relaxed">
+                    <p className="text-sm font-medium italic text-[#14532D] dark:text-[#6EE7B7] leading-relaxed">
                       {item.tr}
                     </p>
-                    <p className="text-sm md:text-[15px] text-[#44403C] leading-relaxed">
+                    <p className="text-sm md:text-[15px] text-[#44403C] dark:text-[#D6D0C4] leading-relaxed">
                       &ldquo;{item.idn}&rdquo;
                     </p>
                   </div>
 
                   {/* Interactive Tasbih Counter & Hadith Source Toggle */}
-                  <div className="pt-4 border-t border-[#EFE9D8] flex flex-wrap items-center justify-between gap-3">
+                  <div className="pt-4 border-t border-[#EFE9D8] dark:border-[#2C332D] flex flex-wrap items-center justify-between gap-3">
                     <div className="flex items-center gap-2">
                       <button
                         onClick={() => incrementTasbih(item.id)}
@@ -353,7 +359,7 @@ export default function DoaDzikirSection() {
                       {count > 0 && (
                         <button
                           onClick={() => resetTasbih(item.id)}
-                          className="p-2 rounded-lg text-[#78716C] hover:text-[#1C1917] hover:bg-[#F3EDE0] transition-colors cursor-pointer"
+                          className="p-2 rounded-lg text-[#78716C] dark:text-[#A8A29E] hover:text-[#1C1917] dark:hover:text-[#EFE9DA] hover:bg-[#F3EDE0] dark:hover:bg-[#232924] transition-colors cursor-pointer"
                           title="Reset hitungan"
                           aria-label="Reset hitungan dzikir"
                         >
@@ -365,7 +371,7 @@ export default function DoaDzikirSection() {
                     {item.tentang && (
                       <button
                         onClick={() => toggleExpand(item.id)}
-                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#8C6A2E] hover:text-[#6B4F1D] transition-colors cursor-pointer whitespace-nowrap"
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#8C6A2E] dark:text-[#E6C78B] hover:text-[#6B4F1D] dark:hover:text-[#F5E6C4] transition-colors cursor-pointer whitespace-nowrap"
                       >
                         <span>{isExpanded ? "Tutup Keterangan & Dalil" : "Lihat Keterangan & Dalil"}</span>
                         {isExpanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
@@ -374,7 +380,7 @@ export default function DoaDzikirSection() {
                   </div>
 
                   {isExpanded && item.tentang && (
-                    <div className="bg-[#F5EFE2] border border-[#E7DEC8] rounded-xl p-4 text-xs md:text-sm text-[#44403C] leading-relaxed whitespace-pre-line">
+                    <div className="bg-[#F5EFE2] dark:bg-[#202621] border border-[#E7DEC8] dark:border-[#2E362F] rounded-xl p-4 text-xs md:text-sm text-[#44403C] dark:text-[#D6D0C4] leading-relaxed whitespace-pre-line">
                       {item.tentang}
                     </div>
                   )}
@@ -387,7 +393,7 @@ export default function DoaDzikirSection() {
             <div className="flex justify-center pt-2">
               <button
                 onClick={() => setVisibleCount((c) => c + 24)}
-                className="px-6 py-2.5 rounded-xl bg-[#F3EDE0] border border-[#DFD5C0] text-xs font-semibold text-[#1C1917] hover:bg-[#EAE1CE] transition-colors cursor-pointer"
+                className="px-6 py-2.5 rounded-xl bg-[#F3EDE0] dark:bg-[#232924] border border-[#DFD5C0] dark:border-[#313832] text-xs font-semibold text-[#1C1917] dark:text-[#EFE9DA] hover:bg-[#EAE1CE] dark:hover:bg-[#2C342E] transition-colors cursor-pointer"
               >
                 Tampilkan Lebih Banyak ({filteredItems.length - visibleCount} tersisa)
               </button>

@@ -8,17 +8,31 @@ import {
   Bookmark,
   Check,
   CheckCircle2,
+  Copy,
+  Eye,
+  EyeOff,
+  FileText,
   Hash,
   Info,
-  Moon,
+  Maximize2,
+  Minimize2,
   Pause,
   Play,
+  Repeat,
+  Share2,
+  SlidersHorizontal,
   Sparkles,
-  Sun,
   Volume2,
   X,
 } from "lucide-react";
-import { Ayat, QARI_OPTIONS, QariCode, QuranLang, SurahDetail } from "@/lib/types";
+import {
+  Ayat,
+  AyatBookmark,
+  QARI_OPTIONS,
+  QariCode,
+  QuranLang,
+  SurahDetail,
+} from "@/lib/types";
 import {
   collectSurahTajwidCounts,
   TAJWID_RULE_LIST,
@@ -27,8 +41,11 @@ import {
   toArabicNumerals,
 } from "@/lib/tajwid";
 import { getLocalDateKey, TilawahProgressState } from "@/lib/tilawah";
+import { MushafTheme, ReaderSettings } from "@/lib/readerSettings";
+import { findJuzForAyat } from "@/lib/juz";
 import TajwidText from "./TajwidText";
 import TajwidGuideSection from "./TajwidGuideSection";
+import TafsirDrawer from "./TafsirDrawer";
 
 export type MushafViewMode = "mushaf" | "list" | "translation";
 
@@ -38,15 +55,26 @@ interface MushafReaderProps {
   setViewMode: (m: MushafViewMode) => void;
   quranLang: QuranLang;
   onChangeLang: (lang: QuranLang) => void;
-  mushafDark: boolean;
-  onToggleMushafDark: () => void;
+  readerSettings: ReaderSettings;
+  onUpdateReaderSettings: (next: ReaderSettings) => void;
+  focusMode: boolean;
+  onToggleFocusMode: () => void;
+  rangeLoop: { startAyat: number; endAyat: number; active: boolean; surahNo: number } | null;
+  onSetRangeLoop: (
+    cfg: { startAyat: number; endAyat: number; active: boolean; surahNo: number } | null
+  ) => void;
+  onPlayAyatNo: (ayatNo: number) => void;
   selectedQari: QariCode;
   setSelectedQari: (q: QariCode) => void;
-  playingAudio: { ayat: number; url: string; surahNo: number } | null;
+  playingAudio: { ayat: number; url: string; surahNo: number; isFullSurah?: boolean } | null;
   isPlaying: boolean;
   onToggleAudio: (ayat: Ayat) => void;
+  onPlayFullSurah: () => void;
   onBookmarkAyat: (ayatNo: number) => void;
   lastRead: { nomorSurah: number; namaSurah: string; nomorAyat: number } | null;
+  savedBookmarks: AyatBookmark[];
+  onToggleSavedBookmark: (ayat: Ayat) => void;
+  onOpenBookmarksDrawer: () => void;
   tilawahProgress: TilawahProgressState;
   onToggleAyatRead: (surahNo: number, surahName: string, ayatNo: number) => void;
   onMarkSurahRead: (surahNo: number, surahName: string, totalAyat: number) => void;
@@ -75,7 +103,7 @@ function AyahRosette({
       ? "#34D399"
       : bookmarked
       ? "#FBBF24"
-      : "#B89451"
+      : "#C8A45E"
     : active
     ? "#14532D"
     : bookmarked
@@ -84,21 +112,21 @@ function AyahRosette({
 
   const outerFill = darkMode
     ? active
-      ? "#133325"
+      ? "#113324"
       : bookmarked
-      ? "#382912"
-      : "#222723"
+      ? "#3B2B11"
+      : "#1A1E1B"
     : active
     ? "#ECFDF5"
     : bookmarked
     ? "#FEF3C7"
     : "#FAF4E6";
 
-  const innerFill = darkMode ? "#181C19" : "#FCF9F2";
+  const innerFill = darkMode ? "#0D0F0E" : "#FCF9F2";
   const textColor = darkMode
     ? active
       ? "text-[#6EE7B7]"
-      : "text-[#EFE9DA]"
+      : "text-[#F2ECE0]"
     : active
     ? "text-[#14532D]"
     : "text-[#292524]";
@@ -137,15 +165,24 @@ export default function MushafReader({
   setViewMode,
   quranLang,
   onChangeLang,
-  mushafDark,
-  onToggleMushafDark,
+  readerSettings,
+  onUpdateReaderSettings,
+  focusMode,
+  onToggleFocusMode,
+  rangeLoop,
+  onSetRangeLoop,
+  onPlayAyatNo,
   selectedQari,
   setSelectedQari,
   playingAudio,
   isPlaying,
   onToggleAudio,
+  onPlayFullSurah,
   onBookmarkAyat,
   lastRead,
+  savedBookmarks,
+  onToggleSavedBookmark,
+  onOpenBookmarksDrawer,
   tilawahProgress,
   onToggleAyatRead,
   onMarkSurahRead,
@@ -153,13 +190,72 @@ export default function MushafReader({
   onNavigateSurah,
   ayatRefs,
 }: MushafReaderProps) {
-  const [showTajwid, setShowTajwid] = useState<boolean>(true);
+  const showTajwid = readerSettings.showTajwid;
+  const mushafTheme = readerSettings.theme;
+  const mushafDark = mushafTheme === "dark" || mushafTheme === "oled";
+
   const [focusedRule, setFocusedRule] = useState<TajwidRuleId | null>(null);
   const [inspectedRule, setInspectedRule] = useState<TajwidRuleId | null>(null);
   const [showTajwidDrawer, setShowTajwidDrawer] = useState<boolean>(false);
-  const [fontSize, setFontSize] = useState<"sm" | "md" | "lg">("md");
+  const [showDisplayPanel, setShowDisplayPanel] = useState<boolean>(false);
+  const [showHafalanPanel, setShowHafalanPanel] = useState<boolean>(false);
+  const [hafalanMode, setHafalanMode] = useState<boolean>(false);
+  const [revealedAyatNos, setRevealedAyatNos] = useState<Record<number, boolean>>({});
+  const [loopStartInput, setLoopStartInput] = useState<string>("1");
+  const [loopEndInput, setLoopEndInput] = useState<string>(
+    String(Math.min(5, surahDetail.jumlahAyat))
+  );
+  const [tafsirTargetAyat, setTafsirTargetAyat] = useState<number | null>(null);
+  const [showTafsirDrawer, setShowTafsirDrawer] = useState<boolean>(false);
+  const [selectedMushafAyat, setSelectedMushafAyat] = useState<number | null>(null);
+  const [copiedAyatNo, setCopiedAyatNo] = useState<number | null>(null);
   const [showJumpMenu, setShowJumpMenu] = useState<boolean>(false);
   const [jumpAyatInput, setJumpAyatInput] = useState<string>("");
+
+  const savedBookmarkSet = useMemo(
+    () => new Set(savedBookmarks.map((b) => `${b.surahNo}:${b.ayatNo}`)),
+    [savedBookmarks]
+  );
+
+  const openTafsir = (ayatNo: number | null) => {
+    setTafsirTargetAyat(ayatNo);
+    setShowTafsirDrawer(true);
+  };
+
+  const buildShareText = (a: Ayat) => {
+    const tr = quranLang === "en" ? a.teksEnglish || a.teksIndonesia : a.teksIndonesia || a.teksEnglish;
+    const shareUrl =
+      typeof window !== "undefined"
+        ? `${window.location.origin}/?surah=${surahDetail.nomor}&ayat=${a.nomorAyat}`
+        : "";
+    return `${a.teksArab}\n\n"${tr || ""}"\n(QS. ${surahDetail.namaLatin}: ${a.nomorAyat})${
+      shareUrl ? `\n${shareUrl}` : ""
+    }`;
+  };
+
+  const handleCopyAyat = async (a: Ayat) => {
+    try {
+      await navigator.clipboard.writeText(buildShareText(a));
+      setCopiedAyatNo(a.nomorAyat);
+      setTimeout(() => setCopiedAyatNo((c) => (c === a.nomorAyat ? null : c)), 1800);
+    } catch {}
+  };
+
+  const handleShareAyat = async (a: Ayat) => {
+    const text = buildShareText(a);
+    if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+      try {
+        await navigator.share({
+          title: `QS. ${surahDetail.namaLatin}: ${a.nomorAyat}`,
+          text,
+        });
+        return;
+      } catch {
+        // Fallback ke clipboard jika dibatalkan atau gagal
+      }
+    }
+    handleCopyAyat(a);
+  };
 
   const tajwidCounts = useMemo(
     () => collectSurahTajwidCounts(surahDetail.ayat),
@@ -212,35 +308,137 @@ export default function MushafReader({
     setFocusedRule((prev) => (prev === ruleId ? null : ruleId));
   };
 
-  const fontSizeClass =
-    fontSize === "sm"
-      ? "text-[28px] md:text-[32px] leading-[2.45]"
-      : fontSize === "lg"
-      ? "text-[38px] md:text-[44px] leading-[2.7]"
-      : "text-[32px] md:text-[38px] leading-[2.55]";
+  const arabicTypographyStyle: React.CSSProperties = {
+    fontSize: `${readerSettings.arabicSize}px`,
+    lineHeight: readerSettings.arabicSize >= 40 ? 2.6 : 2.45,
+  };
+
+  const translationTypographyStyle: React.CSSProperties = {
+    fontSize: `${readerSettings.translationSize}px`,
+  };
+
+  const currentJuz = findJuzForAyat(surahDetail.nomor, 1);
+
+  const toggleRevealAyat = (ayatNo: number) => {
+    setRevealedAyatNos((prev) => ({ ...prev, [ayatNo]: !prev[ayatNo] }));
+  };
+
+  const handleApplyRangeLoop = (e: React.FormEvent) => {
+    e.preventDefault();
+    const s = Math.max(1, Math.min(surahDetail.jumlahAyat, parseInt(loopStartInput, 10) || 1));
+    const endRaw = parseInt(loopEndInput, 10) || s;
+    const end = Math.max(s, Math.min(surahDetail.jumlahAyat, endRaw));
+    setLoopStartInput(String(s));
+    setLoopEndInput(String(end));
+    onSetRangeLoop({
+      surahNo: surahDetail.nomor,
+      startAyat: s,
+      endAyat: end,
+      active: true,
+    });
+    onPlayAyatNo(s);
+    scrollToAyat(s);
+  };
+
+  const isLoopActiveForSurah =
+    !!rangeLoop?.active && rangeLoop.surahNo === surahDetail.nomor;
 
   const inspectedInfo = inspectedRule ? TAJWID_RULES[inspectedRule] : null;
-  const isThisSurahPlaying = playingAudio?.surahNo === surahDetail.nomor && isPlaying;
+  const isThisFullSurahPlaying =
+    playingAudio?.surahNo === surahDetail.nomor &&
+    !!playingAudio?.isFullSurah &&
+    isPlaying;
+  const selectedAyatObj = selectedMushafAyat
+    ? surahDetail.ayat.find((a) => a.nomorAyat === selectedMushafAyat) ?? null
+    : null;
 
-  // Nocturnal vs Light Archival Tokens
-  const wrapperShell = mushafDark
-    ? "bg-[#111412] text-[#EFE9DA] rounded-3xl p-4 sm:p-6 md:p-8 border border-[#2B302C]"
-    : "";
-  const panelSurface = mushafDark
-    ? "bg-[#191E1A] border-[#313832] text-[#EFE9DA]"
-    : "bg-[#FCF9F2] border-[#E5DEC9] text-[#1C1917]";
-  const subtleSurface = mushafDark
-    ? "bg-[#232924] text-[#D6D0C4] hover:bg-[#2C342E]"
-    : "bg-[#F3EDE0] text-[#44403C] hover:bg-[#EAE1CE]";
-  const segmentedSurface = mushafDark ? "bg-[#232924]" : "bg-[#EFE8D6]";
+  // Theme tokens: Light / Sepia / Dark / OLED (high-readability, glare-free)
+  const wrapperShell =
+    mushafTheme === "oled"
+      ? "bg-[#000000] text-[#F0EBE1] rounded-3xl p-4 sm:p-6 md:p-8 border border-[#2C332E]"
+      : mushafTheme === "dark"
+      ? "bg-[#111412] text-[#EFE9DA] rounded-3xl p-4 sm:p-6 md:p-8 border border-[#2B302C]"
+      : mushafTheme === "sepia"
+      ? "bg-[#ECE1C8] text-[#2C2112] rounded-3xl p-4 sm:p-6 md:p-8 border border-[#D4BF94]"
+      : "";
+
+  const panelSurface =
+    mushafTheme === "oled"
+      ? "bg-[#0D0F0E] border-[#2F3732] text-[#F0EBE1]"
+      : mushafTheme === "dark"
+      ? "bg-[#191E1A] border-[#313832] text-[#EFE9DA]"
+      : mushafTheme === "sepia"
+      ? "bg-[#F4EBD6] border-[#D4BF94] text-[#2C2112]"
+      : "bg-[#FCF9F2] border-[#E5DEC9] text-[#1C1917]";
+
+  const subtleSurface =
+    mushafTheme === "oled"
+      ? "bg-[#161A18] text-[#E2DCD0] border border-[#2A312C] hover:bg-[#1F2521]"
+      : mushafTheme === "dark"
+      ? "bg-[#232924] text-[#D6D0C4] hover:bg-[#2C342E]"
+      : mushafTheme === "sepia"
+      ? "bg-[#E7DAC0] text-[#3B2E1A] hover:bg-[#DECDB0]"
+      : "bg-[#F3EDE0] text-[#44403C] hover:bg-[#EAE1CE]";
+
+  const segmentedSurface =
+    mushafTheme === "oled"
+      ? "bg-[#141715] border border-[#2A312C]"
+      : mushafTheme === "dark"
+      ? "bg-[#232924]"
+      : mushafTheme === "sepia"
+      ? "bg-[#E4D5B8]"
+      : "bg-[#EFE8D6]";
+
   const segmentedActive = mushafDark
     ? "bg-[#14532D] text-[#FAF7F0]"
+    : mushafTheme === "sepia"
+    ? "bg-[#FBF5E8] text-[#14532D] shadow-xs"
     : "bg-[#FCF9F2] text-[#14532D] shadow-xs";
-  const segmentedInactive = mushafDark
-    ? "text-[#A8A29E] hover:text-[#EFE9DA]"
-    : "text-[#57534E] hover:text-[#1C1917]";
-  const mutedText = mushafDark ? "text-[#A8A29E]" : "text-[#78716C]";
-  const dividerBorder = mushafDark ? "border-[#2D342E]" : "border-[#E7DEC8]";
+
+  const segmentedInactive =
+    mushafTheme === "oled"
+      ? "text-[#B8B2A6] hover:text-[#F0EBE1]"
+      : mushafDark
+      ? "text-[#A8A29E] hover:text-[#EFE9DA]"
+      : mushafTheme === "sepia"
+      ? "text-[#634E30] hover:text-[#2C2112]"
+      : "text-[#57534E] hover:text-[#1C1917]";
+
+  const mutedText =
+    mushafTheme === "oled"
+      ? "text-[#B8B2A6]"
+      : mushafDark
+      ? "text-[#A8A29E]"
+      : mushafTheme === "sepia"
+      ? "text-[#6B5434]"
+      : "text-[#78716C]";
+
+  const dividerBorder =
+    mushafTheme === "oled"
+      ? "border-[#2A312C]"
+      : mushafTheme === "dark"
+      ? "border-[#2D342E]"
+      : mushafTheme === "sepia"
+      ? "border-[#D6C39B]"
+      : "border-[#E7DEC8]";
+
+  const pageFrameClass =
+    mushafTheme === "oled"
+      ? "mushaf-page-frame-oled"
+      : mushafTheme === "dark"
+      ? "mushaf-page-frame-dark"
+      : mushafTheme === "sepia"
+      ? "mushaf-page-frame-sepia"
+      : "mushaf-page-frame";
+
+  const surahHeaderClass =
+    mushafTheme === "oled"
+      ? "surah-header-frame-oled"
+      : mushafTheme === "dark"
+      ? "surah-header-frame-dark"
+      : mushafTheme === "sepia"
+      ? "surah-header-frame-sepia"
+      : "surah-header-frame";
 
   const getTranslationText = (a: Ayat) => {
     if (quranLang === "en") return a.teksEnglish || a.teksIndonesia || "";
@@ -248,11 +446,56 @@ export default function MushafReader({
   };
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 py-6 md:py-10">
-      <div className={`space-y-5 transition-colors duration-200 ${wrapperShell}`}>
+    <div
+      className={
+        focusMode
+          ? `fixed inset-0 z-55 overflow-y-auto px-3 sm:px-6 py-4 ${
+              mushafTheme === "oled"
+                ? "bg-[#000000]"
+                : mushafTheme === "dark"
+                ? "bg-[#101311]"
+                : mushafTheme === "sepia"
+                ? "bg-[#E8DABC]"
+                : "bg-[#FAF7F0]"
+            }`
+          : "max-w-5xl mx-auto px-4 sm:px-6 py-6 md:py-10"
+      }
+    >
+      <div
+        className={`${focusMode ? "max-w-5xl mx-auto pb-28" : ""} space-y-5 transition-colors duration-200 ${wrapperShell}`}
+      >
+        {/* Minimal floating exit bar when Focus Mode is on */}
+        {focusMode && (
+          <div className="flex items-center justify-between gap-3 px-1">
+            <span className={`text-xs font-semibold ${mutedText}`}>
+              Mode Fokus · QS. {surahDetail.namaLatin} · Juz {currentJuz.juz}
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setShowDisplayPanel((v) => !v)}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${subtleSurface}`}
+              >
+                <SlidersHorizontal size={13} />
+                <span>Tampilan</span>
+              </button>
+              <button
+                type="button"
+                onClick={onToggleFocusMode}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#14532D] text-[#FAF7F0] text-xs font-semibold cursor-pointer"
+              >
+                <Minimize2 size={13} />
+                <span>Keluar Fokus</span>
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Mushaf Reader Workspace Toolbar */}
         <div
-          className={`border rounded-2xl p-3 sm:p-4 flex flex-col gap-3 ${panelSurface}`}
+          className={`border rounded-2xl p-3 sm:p-4 flex flex-col gap-3 ${
+            focusMode && !showDisplayPanel ? "hidden" : ""
+          } ${panelSurface}`}
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2">
@@ -320,50 +563,72 @@ export default function MushafReader({
                 </button>
               </div>
 
-              {/* Mushaf Dedicated Dark Theme Toggle */}
+              {/* Tampilan (Theme, Font Sliders, Toggles) */}
               <button
-                onClick={onToggleMushafDark}
+                type="button"
+                onClick={() => {
+                  setShowDisplayPanel((v) => !v);
+                  setShowHafalanPanel(false);
+                }}
                 className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                  mushafDark
-                    ? "bg-[#E6C78B] text-[#1C1917] hover:bg-[#DFBA72]"
-                    : "bg-[#232924] text-[#FAF7F0] hover:bg-[#143D2B]"
+                  showDisplayPanel ? "bg-[#14532D] text-[#FAF7F0]" : subtleSurface
                 }`}
-                title={
-                  mushafDark
-                    ? "Kembali ke tema siang mushaf"
-                    : "Aktifkan tema gelap khusus Mushaf malam"
-                }
               >
-                {mushafDark ? <Sun size={14} /> : <Moon size={14} />}
-                <span>{mushafDark ? "Mode Siang" : "Mode Malam"}</span>
+                <SlidersHorizontal size={14} />
+                <span>Tampilan</span>
               </button>
 
-              {viewMode !== "translation" && (
-                <button
-                  onClick={() => {
-                    setShowTajwid((v) => !v);
-                    if (showTajwid) {
-                      setFocusedRule(null);
-                      setInspectedRule(null);
-                    }
-                  }}
-                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                    showTajwid
-                      ? "bg-[#14532D] text-[#FAF7F0]"
-                      : subtleSurface
-                  }`}
-                >
-                  <Sparkles size={14} />
-                  <span>Tajwid {showTajwid ? "Aktif" : "Mati"}</span>
-                </button>
-              )}
+              {/* Hafalan & Loop A-B */}
+              <button
+                type="button"
+                onClick={() => {
+                  setShowHafalanPanel((v) => !v);
+                  setShowDisplayPanel(false);
+                }}
+                className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                  hafalanMode || isLoopActiveForSurah || showHafalanPanel
+                    ? "bg-[#B08840] text-white"
+                    : subtleSurface
+                }`}
+              >
+                <Repeat size={14} />
+                <span>Hafalan</span>
+              </button>
+
+              {/* Focus Mode */}
+              <button
+                type="button"
+                onClick={onToggleFocusMode}
+                className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${subtleSurface}`}
+                title="Mode Fokus Bacaan"
+              >
+                <Maximize2 size={14} />
+                <span className="hidden sm:inline">Fokus</span>
+              </button>
+
+              <button
+                onClick={() => openTafsir(null)}
+                className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${subtleSurface}`}
+              >
+                <FileText size={14} className={mushafDark ? "text-[#E6C78B]" : "text-[#8C6A2E]"} />
+                <span>Tafsir Kemenag</span>
+              </button>
+
+              <button
+                onClick={onOpenBookmarksDrawer}
+                className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${subtleSurface}`}
+                title="Lihat penanda ayat tersimpan"
+              >
+                <Bookmark size={14} className={mushafDark ? "text-[#E6C78B]" : "text-[#14532D]"} />
+                <span className="tabular-nums">Penanda ({savedBookmarks.length})</span>
+              </button>
 
               <button
                 onClick={() => setShowTajwidDrawer(true)}
                 className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${subtleSurface}`}
               >
                 <BookOpen size={14} className={mushafDark ? "text-[#E6C78B]" : "text-[#8C6A2E]"} />
-                <span>Panduan Tajwid</span>
+                <span>Tajwid</span>
               </button>
 
               <select
@@ -373,6 +638,8 @@ export default function MushafReader({
                 className={`border rounded-lg px-2.5 py-2 text-xs font-medium outline-none focus:border-[#14532D] cursor-pointer ${
                   mushafDark
                     ? "bg-[#232924] border-[#39413A] text-[#EFE9DA]"
+                    : mushafTheme === "sepia"
+                    ? "bg-[#E7DAC0] border-[#CDB68B] text-[#2C2112]"
                     : "bg-[#F3EDE0] border-[#DFD5C0] text-[#1C1917]"
                 }`}
               >
@@ -382,27 +649,6 @@ export default function MushafReader({
                   </option>
                 ))}
               </select>
-
-              {viewMode !== "translation" && (
-                <div
-                  className={`flex items-center p-1 rounded-lg ${segmentedSurface}`}
-                  role="group"
-                  aria-label="Ukuran huruf Arab"
-                >
-                  {(["sm", "md", "lg"] as const).map((sz) => (
-                    <button
-                      key={sz}
-                      onClick={() => setFontSize(sz)}
-                      className={`px-2 py-1 rounded text-xs font-semibold uppercase cursor-pointer ${
-                        fontSize === sz ? segmentedActive : segmentedInactive
-                      }`}
-                      title={`Ukuran teks ${sz.toUpperCase()}`}
-                    >
-                      {sz === "sm" ? "A-" : sz === "md" ? "A" : "A+"}
-                    </button>
-                  ))}
-                </div>
-              )}
 
               {/* Jump to Ayat */}
               <div className="relative">
@@ -466,6 +712,225 @@ export default function MushafReader({
               </div>
             </div>
           </div>
+
+          {/* Collapsible Display & Typography Panel */}
+          {showDisplayPanel && (
+            <div className={`pt-3 border-t grid grid-cols-1 md:grid-cols-3 gap-5 text-xs ${dividerBorder}`}>
+              {/* Themes */}
+              <div className="space-y-2">
+                <p className="font-semibold">Tema Bacaan Mushaf</p>
+                <div className={`grid grid-cols-4 p-1 rounded-lg gap-1 ${segmentedSurface}`}>
+                  {(
+                    [
+                      { id: "light", label: "Terang" },
+                      { id: "sepia", label: "Sepia" },
+                      { id: "dark", label: "Gelap" },
+                      { id: "oled", label: "OLED" },
+                    ] as { id: MushafTheme; label: string }[]
+                  ).map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => onUpdateReaderSettings({ ...readerSettings, theme: t.id })}
+                      className={`py-1.5 rounded-md font-semibold cursor-pointer transition-colors ${
+                        mushafTheme === t.id ? segmentedActive : segmentedInactive
+                      }`}
+                    >
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Font Sliders */}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between gap-3">
+                  <label htmlFor="arabic-size-slider" className="font-semibold whitespace-nowrap">
+                    Teks Arab ({readerSettings.arabicSize}px)
+                  </label>
+                  <input
+                    id="arabic-size-slider"
+                    type="range"
+                    min={22}
+                    max={50}
+                    step={1}
+                    value={readerSettings.arabicSize}
+                    onChange={(e) =>
+                      onUpdateReaderSettings({
+                        ...readerSettings,
+                        arabicSize: Number(e.target.value),
+                      })
+                    }
+                    className="w-32 accent-[#14532D] cursor-pointer"
+                  />
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <label htmlFor="trans-size-slider" className="font-semibold whitespace-nowrap">
+                    Terjemahan ({readerSettings.translationSize}px)
+                  </label>
+                  <input
+                    id="trans-size-slider"
+                    type="range"
+                    min={12}
+                    max={22}
+                    step={1}
+                    value={readerSettings.translationSize}
+                    onChange={(e) =>
+                      onUpdateReaderSettings({
+                        ...readerSettings,
+                        translationSize: Number(e.target.value),
+                      })
+                    }
+                    className="w-32 accent-[#14532D] cursor-pointer"
+                  />
+                </div>
+              </div>
+
+              {/* Independent Toggles */}
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onUpdateReaderSettings({ ...readerSettings, showTajwid: !showTajwid });
+                    if (showTajwid) {
+                      setFocusedRule(null);
+                      setInspectedRule(null);
+                    }
+                  }}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-semibold cursor-pointer ${
+                    showTajwid ? "bg-[#14532D] text-[#FAF7F0]" : subtleSurface
+                  }`}
+                >
+                  <Sparkles size={13} />
+                  <span>Tajwid {showTajwid ? "Aktif" : "Mati"}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateReaderSettings({
+                      ...readerSettings,
+                      showLatin: !readerSettings.showLatin,
+                    })
+                  }
+                  className={`px-3 py-1.5 rounded-lg font-semibold cursor-pointer ${
+                    readerSettings.showLatin ? "bg-[#14532D] text-[#FAF7F0]" : subtleSurface
+                  }`}
+                >
+                  Latin {readerSettings.showLatin ? "Tampil" : "Sembunyi"}
+                </button>
+                {viewMode === "list" && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdateReaderSettings({
+                        ...readerSettings,
+                        showTranslationInList: !readerSettings.showTranslationInList,
+                      })
+                    }
+                    className={`px-3 py-1.5 rounded-lg font-semibold cursor-pointer ${
+                      readerSettings.showTranslationInList
+                        ? "bg-[#14532D] text-[#FAF7F0]"
+                        : subtleSurface
+                    }`}
+                  >
+                    Arti {readerSettings.showTranslationInList ? "Tampil" : "Sembunyi"}
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Collapsible Hafalan / Murajaah Panel */}
+          {showHafalanPanel && (
+            <div className={`pt-3 border-t flex flex-col lg:flex-row lg:items-center justify-between gap-4 text-xs ${dividerBorder}`}>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setHafalanMode((v) => !v);
+                    setRevealedAyatNos({});
+                  }}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg font-semibold cursor-pointer ${
+                    hafalanMode ? "bg-[#B08840] text-white" : subtleSurface
+                  }`}
+                >
+                  {hafalanMode ? <EyeOff size={14} /> : <Eye size={14} />}
+                  <span>
+                    {hafalanMode ? "Mode Hafalan Aktif" : "Aktifkan Hide & Reveal"}
+                  </span>
+                </button>
+                {hafalanMode && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const all: Record<number, boolean> = {};
+                        for (const a of surahDetail.ayat) all[a.nomorAyat] = true;
+                        setRevealedAyatNos(all);
+                      }}
+                      className={`px-3 py-2 rounded-lg font-semibold cursor-pointer ${subtleSurface}`}
+                    >
+                      Buka Semua
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setRevealedAyatNos({})}
+                      className={`px-3 py-2 rounded-lg font-semibold cursor-pointer ${subtleSurface}`}
+                    >
+                      Tutup Semua
+                    </button>
+                  </>
+                )}
+              </div>
+
+              <form onSubmit={handleApplyRangeLoop} className="flex flex-wrap items-center gap-2">
+                <span className="font-semibold">Loop Audio Ayat:</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={surahDetail.jumlahAyat}
+                  value={loopStartInput}
+                  onChange={(e) => setLoopStartInput(e.target.value)}
+                  aria-label="Ayat mulai loop"
+                  className={`w-16 border rounded-lg px-2 py-1.5 text-center font-semibold tabular-nums outline-none focus:border-[#14532D] ${
+                    mushafDark
+                      ? "bg-[#141815] border-[#39413A] text-[#EFE9DA]"
+                      : "bg-[#FAF7F0] border-[#DFD5C0] text-[#1C1917]"
+                  }`}
+                />
+                <span>s/d</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={surahDetail.jumlahAyat}
+                  value={loopEndInput}
+                  onChange={(e) => setLoopEndInput(e.target.value)}
+                  aria-label="Ayat akhir loop"
+                  className={`w-16 border rounded-lg px-2 py-1.5 text-center font-semibold tabular-nums outline-none focus:border-[#14532D] ${
+                    mushafDark
+                      ? "bg-[#141815] border-[#39413A] text-[#EFE9DA]"
+                      : "bg-[#FAF7F0] border-[#DFD5C0] text-[#1C1917]"
+                  }`}
+                />
+                <button
+                  type="submit"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#14532D] text-[#FAF7F0] font-semibold cursor-pointer"
+                >
+                  <Repeat size={13} />
+                  <span>{isLoopActiveForSurah ? "Perbarui Loop" : "Mulai Loop"}</span>
+                </button>
+                {isLoopActiveForSurah && (
+                  <button
+                    type="button"
+                    onClick={() => onSetRangeLoop(null)}
+                    className="px-2.5 py-1.5 rounded-lg bg-[#7F1D1D]/15 text-[#991B1B] dark:text-[#FCA5A5] font-semibold cursor-pointer"
+                  >
+                    Matikan
+                  </button>
+                )}
+              </form>
+            </div>
+          )}
 
           {/* Compact Daily Tilawah Bar inside Mushaf Toolbar */}
           <div
@@ -655,15 +1120,17 @@ export default function MushafReader({
 
         {/* Authentic Mushaf Page Frame */}
         <div
-          className={`${
-            mushafDark ? "mushaf-page-frame-dark" : "mushaf-page-frame"
-          } rounded-2xl px-5 py-7 sm:px-10 sm:py-10 md:px-14 md:py-12 space-y-8 transition-colors duration-200`}
+          className={`${pageFrameClass} rounded-2xl px-5 py-7 sm:px-10 sm:py-10 md:px-14 md:py-12 space-y-8 transition-colors duration-200`}
         >
           {/* Mushaf Top Running Header */}
           <div
             className={`flex items-center justify-between gap-4 text-xs border-b pb-3 ${dividerBorder} ${mutedText}`}
           >
             <div className="font-medium">
+              <span className={`font-semibold ${mushafDark ? "text-[#E6C78B]" : "text-[#8C6A2E]"}`}>
+                Juz {currentJuz.juz}
+              </span>
+              <span aria-hidden="true"> · </span>
               <span>
                 {quranLang === "en" ? "Surah" : "QS."} {surahDetail.namaLatin}
               </span>
@@ -685,9 +1152,7 @@ export default function MushafReader({
 
           {/* Ornamental Lauhah / Surah Header Frame */}
           <div
-            className={`${
-              mushafDark ? "surah-header-frame-dark" : "surah-header-frame"
-            } py-6 px-4 sm:px-8 text-center relative`}
+            className={`${surahHeaderClass} py-6 px-4 sm:px-8 text-center relative`}
           >
             <div className="flex flex-col items-center gap-2">
               <h1 className="mushaf-font text-4xl sm:text-5xl md:text-6xl leading-normal">
@@ -700,24 +1165,28 @@ export default function MushafReader({
               >
                 {surahDetail.namaLatin} — {surahDetail.arti}
               </p>
-              <div className="pt-1 flex items-center justify-center gap-4">
+              <div className="pt-1 flex flex-wrap items-center justify-center gap-2.5">
                 <button
-                  onClick={() => {
-                    const firstAyat = surahDetail.ayat[0];
-                    if (firstAyat) onToggleAudio(firstAyat);
-                  }}
-                  className="inline-flex items-center gap-2 px-4 py-1.5 rounded-lg bg-[#14532D] text-[#FAF7F0] text-xs font-semibold hover:bg-[#166534] transition-colors cursor-pointer"
+                  onClick={onPlayFullSurah}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#14532D] text-[#FAF7F0] text-xs font-semibold hover:bg-[#166534] transition-colors cursor-pointer whitespace-nowrap"
                 >
-                  {isThisSurahPlaying ? <Pause size={13} /> : <Volume2 size={13} />}
+                  {isThisFullSurahPlaying ? <Pause size={13} /> : <Volume2 size={13} />}
                   <span>
-                    {isThisSurahPlaying
+                    {isThisFullSurahPlaying
                       ? quranLang === "en"
-                        ? "Pause Recitation"
-                        : "Jeda Tilawah"
+                        ? "Pause Full Surah"
+                        : "Jeda Surat Penuh"
                       : quranLang === "en"
-                      ? "Play Surah Audio"
-                      : "Putar Tilawah Surat"}
+                      ? "Play Full Surah"
+                      : "Putar Surat Penuh"}
                   </span>
+                </button>
+                <button
+                  onClick={() => openTafsir(null)}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${subtleSurface}`}
+                >
+                  <FileText size={13} />
+                  <span>{quranLang === "en" ? "Read Tafsir" : "Baca Tafsir"}</span>
                 </button>
               </div>
             </div>
@@ -736,51 +1205,184 @@ export default function MushafReader({
 
           {/* Mode 1: Halaman Mushaf */}
           {viewMode === "mushaf" ? (
-            <div className={`mushaf-wrapper mushaf-font ${fontSizeClass}`}>
-              {surahDetail.ayat.map((a) => {
-                const isAyatActive =
-                  playingAudio?.surahNo === surahDetail.nomor &&
-                  playingAudio?.ayat === a.nomorAyat;
-                const isBookmarked =
-                  lastRead?.nomorSurah === surahDetail.nomor &&
-                  lastRead?.nomorAyat === a.nomorAyat;
-
-                return (
-                  <React.Fragment key={a.nomorAyat}>
-                    <span
-                      ref={(el) => {
-                        ayatRefs.current[a.nomorAyat] = el;
-                      }}
-                      className={`ayat-text ${isAyatActive ? "ayat-active" : ""}`}
-                    >
-                      <TajwidText
-                        text={a.teksArab}
-                        enabled={showTajwid}
-                        darkMode={mushafDark}
-                        focusedRule={focusedRule}
-                        onSelectRule={handleSelectRule}
-                      />
-                    </span>
+            <div className="space-y-5">
+              {selectedAyatObj && (
+                <div
+                  className={`flex flex-wrap items-center justify-between gap-2.5 p-3 rounded-xl border text-xs ${
+                    mushafDark
+                      ? "bg-[#202621] border-[#38413A] text-[#EFE9DA]"
+                      : "bg-[#F5EFE2] border-[#E2D6BC] text-[#1C1917]"
+                  }`}
+                >
+                  <span className="font-semibold tabular-nums">
+                    Ayat {selectedAyatObj.nomorAyat} dipilih
+                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <button
                       type="button"
-                      onClick={() => {
-                        onToggleAudio(a);
-                        onBookmarkAyat(a.nomorAyat);
-                      }}
-                      title={`Ayat ${a.nomorAyat} — Klik untuk putar & tandai terakhir dibaca`}
-                      aria-label={`Putar dan tandai Ayat ${a.nomorAyat}`}
-                      className="ayat-rosette-btn focus-visible:outline-2 focus-visible:outline-[#14532D] rounded-full"
+                      onClick={() => onToggleAudio(selectedAyatObj)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#14532D] text-[#FAF7F0] font-semibold cursor-pointer"
                     >
-                      <AyahRosette
-                        number={a.nomorAyat}
-                        active={isAyatActive}
-                        bookmarked={isBookmarked}
-                        darkMode={mushafDark}
-                      />
+                      {playingAudio?.surahNo === surahDetail.nomor &&
+                      playingAudio?.ayat === selectedAyatObj.nomorAyat &&
+                      isPlaying ? (
+                        <Pause size={12} />
+                      ) : (
+                        <Play size={12} />
+                      )}
+                      <span>Putar</span>
                     </button>
-                  </React.Fragment>
-                );
-              })}
+                    <button
+                      type="button"
+                      onClick={() => openTafsir(selectedAyatObj.nomorAyat)}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg font-medium cursor-pointer ${subtleSurface}`}
+                    >
+                      <FileText size={12} />
+                      <span>Tafsir</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onToggleSavedBookmark(selectedAyatObj)}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg font-medium cursor-pointer ${
+                        savedBookmarkSet.has(`${surahDetail.nomor}:${selectedAyatObj.nomorAyat}`)
+                          ? mushafDark
+                            ? "bg-[#382912] text-[#FBBF24]"
+                            : "bg-[#FEF3C7] text-[#92400E]"
+                          : subtleSurface
+                      }`}
+                    >
+                      <Bookmark
+                        size={12}
+                        fill={
+                          savedBookmarkSet.has(`${surahDetail.nomor}:${selectedAyatObj.nomorAyat}`)
+                            ? "currentColor"
+                            : "none"
+                        }
+                      />
+                      <span>
+                        {savedBookmarkSet.has(`${surahDetail.nomor}:${selectedAyatObj.nomorAyat}`)
+                          ? "Tersimpan"
+                          : "Simpan"}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleShareAyat(selectedAyatObj)}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg font-medium cursor-pointer ${subtleSurface}`}
+                    >
+                      {copiedAyatNo === selectedAyatObj.nomorAyat ? (
+                        <Check size={12} />
+                      ) : (
+                        <Share2 size={12} />
+                      )}
+                      <span>
+                        {copiedAyatNo === selectedAyatObj.nomorAyat ? "Tersalin" : "Bagikan"}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onToggleAyatRead(
+                          surahDetail.nomor,
+                          surahDetail.namaLatin,
+                          selectedAyatObj.nomorAyat
+                        )
+                      }
+                      className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg font-medium cursor-pointer ${
+                        readSet.has(`${surahDetail.nomor}:${selectedAyatObj.nomorAyat}`)
+                          ? mushafDark
+                            ? "bg-[#133325] text-[#6EE7B7]"
+                            : "bg-[#ECFDF5] text-[#14532D]"
+                          : subtleSurface
+                      }`}
+                    >
+                      <Check size={12} />
+                      <span>
+                        {readSet.has(`${surahDetail.nomor}:${selectedAyatObj.nomorAyat}`)
+                          ? "Dibaca"
+                          : "Catat"}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedMushafAyat(null)}
+                      className={`p-1 cursor-pointer ${mutedText}`}
+                      aria-label="Tutup aksi ayat"
+                    >
+                      <X size={14} />
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <div className="mushaf-wrapper mushaf-font" style={arabicTypographyStyle}>
+                {surahDetail.ayat.map((a) => {
+                  const isAyatActive =
+                    playingAudio?.surahNo === surahDetail.nomor &&
+                    playingAudio?.ayat === a.nomorAyat;
+                  const isBookmarked =
+                    (lastRead?.nomorSurah === surahDetail.nomor &&
+                      lastRead?.nomorAyat === a.nomorAyat) ||
+                    savedBookmarkSet.has(`${surahDetail.nomor}:${a.nomorAyat}`);
+                  const isHidden = hafalanMode && !revealedAyatNos[a.nomorAyat];
+
+                  return (
+                    <React.Fragment key={a.nomorAyat}>
+                      <span
+                        ref={(el) => {
+                          ayatRefs.current[a.nomorAyat] = el;
+                        }}
+                        onClick={hafalanMode ? () => toggleRevealAyat(a.nomorAyat) : undefined}
+                        title={
+                          hafalanMode
+                            ? isHidden
+                              ? "Ketuk untuk menampilkan ayat"
+                              : "Ketuk untuk menyembunyikan lagi"
+                            : undefined
+                        }
+                        className={`ayat-text ${
+                          isAyatActive || selectedMushafAyat === a.nomorAyat
+                            ? mushafTheme === "oled"
+                              ? "ayat-active-oled"
+                              : "ayat-active"
+                            : ""
+                        } ${
+                          isHidden
+                            ? "blur-[8px] opacity-55 select-none cursor-pointer hover:opacity-80"
+                            : hafalanMode
+                            ? "cursor-pointer"
+                            : ""
+                        }`}
+                      >
+                        <TajwidText
+                          text={a.teksArab}
+                          enabled={showTajwid && !isHidden}
+                          darkMode={mushafDark}
+                          focusedRule={focusedRule}
+                          onSelectRule={handleSelectRule}
+                        />
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedMushafAyat(a.nomorAyat);
+                          onBookmarkAyat(a.nomorAyat);
+                        }}
+                        title={`Ayat ${a.nomorAyat} — Klik untuk membuka aksi ayat & tandai terakhir dibaca`}
+                        aria-label={`Pilih Ayat ${a.nomorAyat}`}
+                        className="ayat-rosette-btn focus-visible:outline-2 focus-visible:outline-[#14532D] rounded-full"
+                      >
+                        <AyahRosette
+                          number={a.nomorAyat}
+                          active={isAyatActive || selectedMushafAyat === a.nomorAyat}
+                          bookmarked={isBookmarked}
+                          darkMode={mushafDark}
+                        />
+                      </button>
+                    </React.Fragment>
+                  );
+                })}
+              </div>
             </div>
           ) : viewMode === "list" ? (
             /* Mode 2: Ayat & Terjemahan */
@@ -817,7 +1419,7 @@ export default function MushafReader({
                         </span>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <button
                           onClick={() =>
                             onToggleAyatRead(
@@ -826,7 +1428,7 @@ export default function MushafReader({
                               a.nomorAyat
                             )
                           }
-                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
                             isRead
                               ? mushafDark
                                 ? "bg-[#133325] text-[#6EE7B7]"
@@ -835,25 +1437,69 @@ export default function MushafReader({
                           }`}
                           title="Catat sebagai ayat sudah dibaca hari ini"
                         >
-                          <Check size={14} />
-                          <span>{isRead ? "Dibaca" : "Tandai Dibaca"}</span>
+                          <Check size={13} />
+                          <span>{isRead ? "Dibaca" : "Catat"}</span>
                         </button>
 
                         <button
-                          onClick={() => onBookmarkAyat(a.nomorAyat)}
-                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-                            isBookmarked
+                          onClick={() => openTafsir(a.nomorAyat)}
+                          className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${subtleSurface}`}
+                          title="Baca Tafsir Kemenag ayat ini"
+                        >
+                          <FileText size={13} />
+                          <span className="hidden sm:inline">Tafsir</span>
+                        </button>
+
+                        <button
+                          onClick={() => {
+                            onBookmarkAyat(a.nomorAyat);
+                            onToggleSavedBookmark(a);
+                          }}
+                          className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                            savedBookmarkSet.has(`${surahDetail.nomor}:${a.nomorAyat}`) || isBookmarked
                               ? mushafDark
                                 ? "bg-[#382912] text-[#FBBF24]"
                                 : "bg-[#FEF3C7] text-[#92400E]"
                               : subtleSurface
                           }`}
-                          title="Tandai terakhir dibaca"
+                          title="Simpan penanda ayat"
                         >
-                          <Bookmark size={14} fill={isBookmarked ? "currentColor" : "none"} />
+                          <Bookmark
+                            size={13}
+                            fill={
+                              savedBookmarkSet.has(`${surahDetail.nomor}:${a.nomorAyat}`) ||
+                              isBookmarked
+                                ? "currentColor"
+                                : "none"
+                            }
+                          />
                           <span className="hidden sm:inline">
-                            {isBookmarked ? "Terakhir Dibaca" : "Bookmark"}
+                            {savedBookmarkSet.has(`${surahDetail.nomor}:${a.nomorAyat}`)
+                              ? "Tersimpan"
+                              : "Simpan"}
                           </span>
+                        </button>
+
+                        <button
+                          onClick={() => handleCopyAyat(a)}
+                          className={`p-1.5 rounded-lg transition-colors cursor-pointer ${subtleSurface}`}
+                          title="Salin ayat"
+                          aria-label="Salin ayat"
+                        >
+                          {copiedAyatNo === a.nomorAyat ? (
+                            <Check size={13} className="text-[#14532D] dark:text-[#6EE7B7]" />
+                          ) : (
+                            <Copy size={13} />
+                          )}
+                        </button>
+
+                        <button
+                          onClick={() => handleShareAyat(a)}
+                          className={`p-1.5 rounded-lg transition-colors cursor-pointer ${subtleSurface}`}
+                          title="Bagikan ayat"
+                          aria-label="Bagikan ayat"
+                        >
+                          <Share2 size={13} />
                         </button>
 
                         <button
@@ -865,40 +1511,55 @@ export default function MushafReader({
                           }`}
                           aria-label={isAyatActive && isPlaying ? "Jeda ayat" : "Putar ayat"}
                         >
-                          {isAyatActive && isPlaying ? <Pause size={14} /> : <Play size={14} />}
+                          {isAyatActive && isPlaying ? <Pause size={13} /> : <Play size={13} />}
                           <span>{isAyatActive && isPlaying ? "Jeda" : "Putar"}</span>
                         </button>
                       </div>
                     </div>
 
-                    <div className={`mushaf-font text-right ${fontSizeClass}`}>
+                    <div
+                      onClick={hafalanMode ? () => toggleRevealAyat(a.nomorAyat) : undefined}
+                      className={`mushaf-font text-right transition-all ${
+                        hafalanMode && !revealedAyatNos[a.nomorAyat]
+                          ? "blur-[8px] opacity-55 select-none cursor-pointer hover:opacity-80"
+                          : hafalanMode
+                          ? "cursor-pointer"
+                          : ""
+                      }`}
+                      style={arabicTypographyStyle}
+                    >
                       <TajwidText
                         text={a.teksArab}
-                        enabled={showTajwid}
+                        enabled={showTajwid && !(hafalanMode && !revealedAyatNos[a.nomorAyat])}
                         darkMode={mushafDark}
                         focusedRule={focusedRule}
                         onSelectRule={handleSelectRule}
                       />
                     </div>
 
-                    <div className="space-y-2 max-w-3xl">
-                      {a.teksLatin && (
-                        <p
-                          className={`text-sm font-medium italic leading-relaxed ${
-                            mushafDark ? "text-[#6EE7B7]" : "text-[#14532D]"
-                          }`}
-                        >
-                          {stripHtmlTags(a.teksLatin)}
-                        </p>
-                      )}
-                      <p
-                        className={`text-[15px] leading-relaxed ${
-                          mushafDark ? "text-[#D6D0C4]" : "text-[#44403C]"
-                        }`}
-                      >
-                        {getTranslationText(a)}
-                      </p>
-                    </div>
+                    {(readerSettings.showLatin || readerSettings.showTranslationInList) && (
+                      <div className="space-y-2 max-w-3xl">
+                        {readerSettings.showLatin && a.teksLatin && (
+                          <p
+                            className={`text-sm font-medium italic leading-relaxed ${
+                              mushafDark ? "text-[#6EE7B7]" : "text-[#14532D]"
+                            }`}
+                          >
+                            {stripHtmlTags(a.teksLatin)}
+                          </p>
+                        )}
+                        {readerSettings.showTranslationInList && (
+                          <p
+                            className={`leading-relaxed ${
+                              mushafDark ? "text-[#D6D0C4]" : "text-[#44403C]"
+                            }`}
+                            style={translationTypographyStyle}
+                          >
+                            {getTranslationText(a)}
+                          </p>
+                        )}
+                      </div>
+                    )}
                   </article>
                 );
               })}
@@ -939,13 +1600,14 @@ export default function MushafReader({
                       </span>
                       <div className="space-y-1.5">
                         <p
-                          className={`text-[15px] sm:text-base leading-relaxed ${
+                          className={`leading-relaxed ${
                             mushafDark ? "text-[#EFE9DA]" : "text-[#1C1917]"
                           }`}
+                          style={translationTypographyStyle}
                         >
                           {getTranslationText(a)}
                         </p>
-                        {a.teksLatin && (
+                        {readerSettings.showLatin && a.teksLatin && (
                           <p className={`text-xs italic ${mutedText}`}>
                             {stripHtmlTags(a.teksLatin)}
                           </p>
@@ -953,7 +1615,7 @@ export default function MushafReader({
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2 shrink-0 self-end sm:self-start">
+                    <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-start">
                       <button
                         onClick={() =>
                           onToggleAyatRead(
@@ -976,18 +1638,47 @@ export default function MushafReader({
                       </button>
 
                       <button
-                        onClick={() => onBookmarkAyat(a.nomorAyat)}
+                        onClick={() => openTafsir(a.nomorAyat)}
+                        className={`p-2 rounded-lg transition-colors cursor-pointer ${subtleSurface}`}
+                        title="Baca Tafsir Kemenag"
+                        aria-label="Baca tafsir ayat"
+                      >
+                        <FileText size={14} />
+                      </button>
+
+                      <button
+                        onClick={() => {
+                          onBookmarkAyat(a.nomorAyat);
+                          onToggleSavedBookmark(a);
+                        }}
                         className={`p-2 rounded-lg transition-colors cursor-pointer ${
-                          isBookmarked
+                          savedBookmarkSet.has(`${surahDetail.nomor}:${a.nomorAyat}`) || isBookmarked
                             ? mushafDark
                               ? "bg-[#382912] text-[#FBBF24]"
                               : "bg-[#FEF3C7] text-[#92400E]"
                             : subtleSurface
                         }`}
-                        title="Tandai terakhir dibaca"
+                        title="Simpan penanda ayat"
                         aria-label="Bookmark ayat"
                       >
-                        <Bookmark size={14} fill={isBookmarked ? "currentColor" : "none"} />
+                        <Bookmark
+                          size={14}
+                          fill={
+                            savedBookmarkSet.has(`${surahDetail.nomor}:${a.nomorAyat}`) ||
+                            isBookmarked
+                              ? "currentColor"
+                              : "none"
+                          }
+                        />
+                      </button>
+
+                      <button
+                        onClick={() => handleShareAyat(a)}
+                        className={`p-2 rounded-lg transition-colors cursor-pointer ${subtleSurface}`}
+                        title="Bagikan atau salin ayat"
+                        aria-label="Bagikan ayat"
+                      >
+                        {copiedAyatNo === a.nomorAyat ? <Check size={14} /> : <Share2 size={14} />}
                       </button>
 
                       <button
@@ -1055,23 +1746,41 @@ export default function MushafReader({
       {/* Slide-over Panduan Tajwid Drawer */}
       {showTajwidDrawer && (
         <div
-          className="fixed inset-0 z-70 bg-black/45 backdrop-blur-[2px] flex justify-end"
+          className={`fixed inset-0 z-70 bg-black/60 backdrop-blur-[2px] flex justify-end ${
+            mushafDark ? "dark" : ""
+          }`}
           role="dialog"
           aria-modal="true"
           aria-label="Panduan Hukum Bacaan Tajwid"
           onClick={() => setShowTajwidDrawer(false)}
         >
           <div
-            className="w-full max-w-3xl bg-[#FAF7F0] text-[#1C1917] h-full overflow-y-auto p-6 sm:p-8 shadow-2xl border-l border-[#DFD5C0]"
+            className={`w-full max-w-3xl h-full overflow-y-auto p-6 sm:p-8 shadow-2xl border-l ${
+              mushafDark
+                ? "bg-[#0D0F0E] text-[#F0EBE1] border-[#343C36]"
+                : "bg-[#FAF7F0] text-[#1C1917] border-[#DFD5C0]"
+            }`}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between pb-4 mb-6 border-b border-[#E5DEC9]">
-              <span className="text-xs font-semibold uppercase tracking-[0.18em] text-[#8C6A2E]">
+            <div
+              className={`flex items-center justify-between pb-4 mb-6 border-b ${
+                mushafDark ? "border-[#2E3630]" : "border-[#E5DEC9]"
+              }`}
+            >
+              <span
+                className={`text-xs font-semibold uppercase tracking-[0.18em] ${
+                  mushafDark ? "text-[#E6C78B]" : "text-[#8C6A2E]"
+                }`}
+              >
                 Referensi Cepat di Mushaf
               </span>
               <button
                 onClick={() => setShowTajwidDrawer(false)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#F3EDE0] hover:bg-[#EAE1CE] text-xs font-semibold text-[#1C1917] cursor-pointer"
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+                  mushafDark
+                    ? "bg-[#1A1F1C] hover:bg-[#242B27] text-[#F0EBE1]"
+                    : "bg-[#F3EDE0] hover:bg-[#EAE1CE] text-[#1C1917]"
+                }`}
               >
                 <X size={15} />
                 <span>Tutup</span>
@@ -1081,6 +1790,17 @@ export default function MushafReader({
           </div>
         </div>
       )}
+
+      {/* Slide-over Tafsir Kemenag Drawer */}
+      <TafsirDrawer
+        isOpen={showTafsirDrawer}
+        surahNo={surahDetail.nomor}
+        surahName={surahDetail.namaLatin}
+        targetAyat={tafsirTargetAyat}
+        darkMode={mushafDark}
+        onSelectAyat={(ayatNo) => scrollToAyat(ayatNo)}
+        onClose={() => setShowTafsirDrawer(false)}
+      />
     </div>
   );
 }

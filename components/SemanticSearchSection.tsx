@@ -118,33 +118,33 @@ export default function SemanticSearchSection({
   return (
     <section className="max-w-6xl mx-auto px-4 sm:px-6 py-8 md:py-10 space-y-8">
       {/* Editorial Header */}
-      <div className="border-b border-[#E5DEC9] pb-6 space-y-2">
-        <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-[#8C6A2E]">
-          <Sparkles size={14} className="text-[#14532D]" />
+      <div className="border-b border-[#E5DEC9] dark:border-[#2C332D] pb-6 space-y-2">
+        <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-[#8C6A2E] dark:text-[#E6C78B]">
+          <Sparkles size={14} className="text-[#14532D] dark:text-[#34D399]" />
           <span>Pencarian Semantik Berbasis AI Vector (equran.id)</span>
         </div>
-        <h2 className="font-display text-3xl md:text-4xl font-semibold text-[#1C1917] text-balance">
+        <h2 className="font-display text-3xl md:text-4xl font-semibold text-[#1C1917] dark:text-[#EFE9DA] text-balance">
           Temukan Makna dengan Bahasa Sehari-hari
         </h2>
-        <p className="text-xs sm:text-sm text-[#57534E] max-w-2xl leading-relaxed">
+        <p className="text-xs sm:text-sm text-[#57534E] dark:text-[#A8A29E] max-w-2xl leading-relaxed">
           Tanyakan topik atau pertanyaan apa saja dalam bahasa natural. Sistem vector embedding akan mencocokkan semantik ayat, surat, tafsir Kemenag, dan doa yang paling relevan.
         </p>
       </div>
 
       {/* Search Input & Controls */}
-      <div className="bg-[#FCF9F2] border border-[#E5DEC9] rounded-2xl p-5 md:p-6 space-y-4">
+      <div className="bg-[#FCF9F2] dark:bg-[#181C19] border border-[#E5DEC9] dark:border-[#2C332D] rounded-2xl p-5 md:p-6 space-y-4">
         <form onSubmit={handleSubmit} className="relative flex flex-col sm:flex-row gap-3">
           <div className="relative flex-1">
             <Search
               size={18}
-              className="absolute left-4 top-1/2 -translate-y-1/2 text-[#78716C]"
+              className="absolute left-4 top-1/2 -translate-y-1/2 text-[#78716C] dark:text-[#A8A29E]"
             />
             <input
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Contoh: perintah berbakti kepada orang tua, ayat sabar dalam cobaan, doa kesembuhan..."
-              className="w-full bg-[#FAF7F0] border border-[#DFD5C0] rounded-xl py-3 pl-11 pr-4 text-sm text-[#1C1917] placeholder:text-[#A8A29E] outline-none focus:border-[#14532D] focus:ring-2 focus:ring-[#14532D]/10 transition-all"
+              className="w-full bg-[#FAF7F0] dark:bg-[#141815] border border-[#DFD5C0] dark:border-[#313832] rounded-xl py-3 pl-11 pr-4 text-sm text-[#1C1917] dark:text-[#EFE9DA] placeholder:text-[#A8A29E] dark:placeholder:text-[#78716C] outline-none focus:border-[#14532D] focus:ring-2 focus:ring-[#14532D]/10 transition-all"
             />
           </div>
 
@@ -155,7 +155,7 @@ export default function SemanticSearchSection({
               className={`p-3 rounded-xl border transition-colors cursor-pointer ${
                 showOptions
                   ? "bg-[#14532D] text-[#FAF7F0] border-[#14532D]"
-                  : "bg-[#F3EDE0] text-[#57534E] border-[#DFD5C0] hover:bg-[#EAE1CE]"
+                  : "bg-[#F3EDE0] dark:bg-[#232924] text-[#57534E] dark:text-[#D6D0C4] border-[#DFD5C0] dark:border-[#313832] hover:bg-[#EAE1CE] dark:hover:bg-[#2C342E]"
               }`}
               title="Pengaturan filter pencarian"
               aria-label="Filter pencarian"
@@ -176,13 +176,13 @@ export default function SemanticSearchSection({
 
         {/* Expandable Options Strip */}
         {showOptions && (
-          <div className="pt-4 border-t border-[#EFE9D8] grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+          <div className="pt-4 border-t border-[#EFE9D8] dark:border-[#2C332D] grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
             <div className="space-y-1.5">
-              <label className="font-semibold text-[#44403C]">Tipe Hasil</label>
+              <label className="font-semibold text-[#44403C] dark:text-[#D6D0C4]">Tipe Hasil</label>
               <select
                 value={selectedType}
                 onChange={(e) => setSelectedType(e.target.value as "semua" | VectorResultType)}
-                className="w-full bg-[#FAF7F0] border border-[#DFD5C0] rounded-lg px-3 py-2 text-xs font-medium text-[#1C1917] outline-none focus:border-[#14532D]"
+                className="w-full bg-[#FAF7F0] dark:bg-[#141815] border border-[#DFD5C0] dark:border-[#313832] rounded-lg px-3 py-2 text-xs font-medium text-[#1C1917] dark:text-[#EFE9DA] outline-none focus:border-[#14532D]"
               >
                 <option value="semua">Semua (Surat, Ayat, Tafsir, Doa)</option>
                 <option value="ayat">Ayat Al-Qur&apos;an</option>
@@ -193,11 +193,11 @@ export default function SemanticSearchSection({
             </div>
 
             <div className="space-y-1.5">
-              <label className="font-semibold text-[#44403C]">Batas Hasil (Maks 10)</label>
+              <label className="font-semibold text-[#44403C] dark:text-[#D6D0C4]">Batas Hasil (Maks 10)</label>
               <select
                 value={limit}
                 onChange={(e) => setLimit(Number(e.target.value))}
-                className="w-full bg-[#FAF7F0] border border-[#DFD5C0] rounded-lg px-3 py-2 text-xs font-medium text-[#1C1917] outline-none focus:border-[#14532D]"
+                className="w-full bg-[#FAF7F0] dark:bg-[#141815] border border-[#DFD5C0] dark:border-[#313832] rounded-lg px-3 py-2 text-xs font-medium text-[#1C1917] dark:text-[#EFE9DA] outline-none focus:border-[#14532D]"
               >
                 <option value={3}>3 Hasil Teratas</option>
                 <option value={5}>5 Hasil Teratas</option>
@@ -207,7 +207,7 @@ export default function SemanticSearchSection({
             </div>
 
             <div className="space-y-1.5">
-              <label className="font-semibold text-[#44403C]">
+              <label className="font-semibold text-[#44403C] dark:text-[#D6D0C4]">
                 Ambang Relevansi Min: <span className="tabular-nums">{Math.round(minScore * 100)}%</span>
               </label>
               <input
@@ -225,7 +225,7 @@ export default function SemanticSearchSection({
 
         {/* Suggestion Chips */}
         <div className="space-y-2 pt-1">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-[#78716C]">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-[#78716C] dark:text-[#A8A29E]">
             Contoh Pertanyaan Semantik:
           </p>
           <div className="flex flex-wrap gap-2">
@@ -234,7 +234,7 @@ export default function SemanticSearchSection({
                 key={s}
                 type="button"
                 onClick={() => handleApplySuggestion(s)}
-                className="text-xs px-3 py-1.5 rounded-lg bg-[#F3EDE0] text-[#44403C] hover:bg-[#EAE1CE] hover:text-[#1C1917] transition-colors cursor-pointer text-left"
+                className="text-xs px-3 py-1.5 rounded-lg bg-[#F3EDE0] dark:bg-[#232924] text-[#44403C] dark:text-[#D6D0C4] hover:bg-[#EAE1CE] dark:hover:bg-[#2C342E] hover:text-[#1C1917] dark:hover:text-[#EFE9DA] transition-colors cursor-pointer text-left"
               >
                 &ldquo;{s}&rdquo;
               </button>
@@ -245,15 +245,15 @@ export default function SemanticSearchSection({
 
       {/* Results View */}
       {loading ? (
-        <div className="py-20 flex flex-col items-center justify-center gap-3 text-[#78716C]">
-          <Loader2 className="animate-spin text-[#14532D]" size={36} />
+        <div className="py-20 flex flex-col items-center justify-center gap-3 text-[#78716C] dark:text-[#A8A29E]">
+          <Loader2 className="animate-spin text-[#14532D] dark:text-[#34D399]" size={36} />
           <p className="text-xs font-semibold uppercase tracking-[0.2em]">
             Menganalisis Vector Semantik equran.id...
           </p>
         </div>
       ) : errorMsg ? (
-        <div className="bg-[#FCF9F2] border border-[#E5DEC9] rounded-2xl p-8 text-center space-y-4">
-          <p className="text-sm font-medium text-[#7F1D1D]">{errorMsg}</p>
+        <div className="bg-[#FCF9F2] dark:bg-[#181C19] border border-[#E5DEC9] dark:border-[#2C332D] rounded-2xl p-8 text-center space-y-4">
+          <p className="text-sm font-medium text-[#7F1D1D] dark:text-[#FCA5A5]">{errorMsg}</p>
           <button
             onClick={() => handleSearch()}
             className="px-4 py-2 rounded-lg bg-[#14532D] text-[#FAF7F0] text-xs font-semibold hover:bg-[#166534] transition-colors cursor-pointer"
@@ -262,17 +262,19 @@ export default function SemanticSearchSection({
           </button>
         </div>
       ) : hasSearched && results.length === 0 ? (
-        <div className="bg-[#FCF9F2] border border-[#E5DEC9] rounded-2xl p-12 text-center space-y-3">
-          <p className="font-display text-2xl text-[#1C1917]">Tidak Ada Hasil yang Cocok</p>
-          <p className="text-xs sm:text-sm text-[#78716C] max-w-md mx-auto">
+        <div className="bg-[#FCF9F2] dark:bg-[#181C19] border border-[#E5DEC9] dark:border-[#2C332D] rounded-2xl p-12 text-center space-y-3">
+          <p className="font-display text-2xl text-[#1C1917] dark:text-[#EFE9DA]">
+            Tidak Ada Hasil yang Cocok
+          </p>
+          <p className="text-xs sm:text-sm text-[#78716C] dark:text-[#A8A29E] max-w-md mx-auto">
             Coba turunkan ambang batas relevansi di pengaturan filter atau gunakan kata kunci natural lainnya.
           </p>
         </div>
       ) : results.length > 0 ? (
         <div className="space-y-5">
-          <div className="flex items-center justify-between text-xs text-[#78716C] border-b border-[#E5DEC9] pb-3">
+          <div className="flex items-center justify-between text-xs text-[#78716C] dark:text-[#A8A29E] border-b border-[#E5DEC9] dark:border-[#2C332D] pb-3">
             <span>
-              Ditemukan <strong className="text-[#1C1917] tabular-nums">{results.length}</strong> hasil paling relevan untuk &ldquo;{query}&rdquo;
+              Ditemukan <strong className="text-[#1C1917] dark:text-[#EFE9DA] tabular-nums">{results.length}</strong> hasil paling relevan untuk &ldquo;{query}&rdquo;
             </span>
             <span className="hidden sm:inline">Diurutkan berdasarkan kemiripan makna</span>
           </div>
@@ -290,44 +292,42 @@ export default function SemanticSearchSection({
                 return (
                   <article
                     key={cardId}
-                    className="bg-[#FCF9F2] border border-[#E5DEC9] rounded-2xl p-6 sm:p-7 space-y-4 hover:border-[#C9A96E] transition-colors"
+                    className="bg-[#FCF9F2] dark:bg-[#181C19] border border-[#E5DEC9] dark:border-[#2C332D] rounded-2xl p-6 sm:p-7 space-y-4 hover:border-[#C9A96E] dark:hover:border-[#8F723B] transition-colors"
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EFE9D8] pb-3">
-                      <div className="flex items-center gap-2">
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#14532D]/10 text-[#14532D] text-xs font-semibold">
-                          <BookOpen size={13} />
-                          <span>Ayat Al-Qur&apos;an</span>
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EFE9D8] dark:border-[#2C332D] pb-3">
+                      <div className="flex items-center gap-2 text-xs">
+                        <BookOpen size={14} className="text-[#14532D] dark:text-[#6EE7B7]" />
+                        <span className="font-semibold text-[#14532D] dark:text-[#6EE7B7]">
+                          Ayat Al-Qur&apos;an
                         </span>
-                        <span className="text-xs text-[#78716C] font-medium">
-                          QS. {a.nama_surat}: {a.nomor_ayat}
-                        </span>
+                        <span className="text-[#78716C] dark:text-[#A8A29E]">· QS. {a.nama_surat}: {a.nomor_ayat}</span>
                       </div>
 
                       <div className="flex items-center gap-2">
-                        <span className="text-[11px] font-semibold text-[#8C6A2E] tabular-nums">
+                        <span className="text-[11px] font-semibold text-[#8C6A2E] dark:text-[#E6C78B] tabular-nums">
                           Relevansi {scorePct}% · {item.relevansi || "Tinggi"}
                         </span>
                         <button
                           onClick={() => handleCopy(copyText, cardId)}
-                          className="p-1.5 rounded-md hover:bg-[#F3EDE0] text-[#78716C] hover:text-[#1C1917] transition-colors cursor-pointer"
+                          className="p-1.5 rounded-md hover:bg-[#F3EDE0] dark:hover:bg-[#232924] text-[#78716C] dark:text-[#A8A29E] hover:text-[#1C1917] dark:hover:text-[#EFE9DA] transition-colors cursor-pointer"
                           title="Salin teks ayat"
                         >
-                          {isCopied ? <Check size={14} className="text-[#14532D]" /> : <Copy size={14} />}
+                          {isCopied ? <Check size={14} className="text-[#14532D] dark:text-[#6EE7B7]" /> : <Copy size={14} />}
                         </button>
                       </div>
                     </div>
 
-                    <p className="mushaf-font text-2xl sm:text-3xl text-right leading-loose text-[#1C1917]">
+                    <p className="mushaf-font text-2xl sm:text-3xl text-right leading-loose text-[#1C1917] dark:text-[#EFE9DA]">
                       {a.teks_arab}
                     </p>
 
                     <div className="space-y-1.5 max-w-3xl">
                       {a.teks_latin && (
-                        <p className="text-xs sm:text-sm font-medium italic text-[#14532D]">
+                        <p className="text-xs sm:text-sm font-medium italic text-[#14532D] dark:text-[#6EE7B7]">
                           {a.teks_latin}
                         </p>
                       )}
-                      <p className="text-sm text-[#44403C] leading-relaxed">
+                      <p className="text-sm text-[#44403C] dark:text-[#D6D0C4] leading-relaxed">
                         &ldquo;{a.terjemahan_id || a.terjemahan_en}&rdquo;
                       </p>
                     </div>
@@ -356,32 +356,30 @@ export default function SemanticSearchSection({
                 return (
                   <article
                     key={cardId}
-                    className="bg-[#FCF9F2] border border-[#E5DEC9] rounded-2xl p-6 sm:p-7 space-y-4 hover:border-[#C9A96E] transition-colors"
+                    className="bg-[#FCF9F2] dark:bg-[#181C19] border border-[#E5DEC9] dark:border-[#2C332D] rounded-2xl p-6 sm:p-7 space-y-4 hover:border-[#C9A96E] dark:hover:border-[#8F723B] transition-colors"
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EFE9D8] pb-3">
-                      <div className="flex items-center gap-2">
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#8C6A2E]/10 text-[#8C6A2E] text-xs font-semibold">
-                          <FileText size={13} />
-                          <span>Tafsir Kemenag</span>
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EFE9D8] dark:border-[#2C332D] pb-3">
+                      <div className="flex items-center gap-2 text-xs">
+                        <FileText size={14} className="text-[#8C6A2E] dark:text-[#E6C78B]" />
+                        <span className="font-semibold text-[#8C6A2E] dark:text-[#E6C78B]">
+                          Tafsir Kemenag
                         </span>
-                        <span className="text-xs text-[#78716C] font-medium">
-                          QS. {t.nama_surat}: {t.nomor_ayat}
-                        </span>
+                        <span className="text-[#78716C] dark:text-[#A8A29E]">· QS. {t.nama_surat}: {t.nomor_ayat}</span>
                       </div>
 
-                      <span className="text-[11px] font-semibold text-[#8C6A2E] tabular-nums">
+                      <span className="text-[11px] font-semibold text-[#8C6A2E] dark:text-[#E6C78B] tabular-nums">
                         Relevansi {scorePct}% · {item.relevansi || "Tinggi"}
                       </span>
                     </div>
 
                     <div className="space-y-2">
-                      <p className="text-sm text-[#44403C] leading-relaxed whitespace-pre-line">
+                      <p className="text-sm text-[#44403C] dark:text-[#D6D0C4] leading-relaxed whitespace-pre-line">
                         {displayText}
                       </p>
                       {isLong && (
                         <button
                           onClick={() => toggleTafsirExpand(idx)}
-                          className="inline-flex items-center gap-1 text-xs font-semibold text-[#8C6A2E] hover:text-[#6B4F1D] cursor-pointer"
+                          className="inline-flex items-center gap-1 text-xs font-semibold text-[#8C6A2E] dark:text-[#E6C78B] hover:underline cursor-pointer"
                         >
                           <span>{isExpanded ? "Tampilkan Lebih Sedikit" : "Baca Selengkapnya"}</span>
                           {isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
@@ -408,40 +406,38 @@ export default function SemanticSearchSection({
                 return (
                   <article
                     key={cardId}
-                    className="bg-[#FCF9F2] border border-[#E5DEC9] rounded-2xl p-6 sm:p-7 space-y-4 hover:border-[#C9A96E] transition-colors"
+                    className="bg-[#FCF9F2] dark:bg-[#181C19] border border-[#E5DEC9] dark:border-[#2C332D] rounded-2xl p-6 sm:p-7 space-y-4 hover:border-[#C9A96E] dark:hover:border-[#8F723B] transition-colors"
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EFE9D8] pb-3">
-                      <div className="flex items-center gap-2">
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#2563EB]/10 text-[#2563EB] text-xs font-semibold">
-                          <BookOpen size={13} />
-                          <span>Informasi Surat</span>
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EFE9D8] dark:border-[#2C332D] pb-3">
+                      <div className="flex items-center gap-2 text-xs">
+                        <BookOpen size={14} className="text-[#14532D] dark:text-[#6EE7B7]" />
+                        <span className="font-semibold text-[#14532D] dark:text-[#6EE7B7]">
+                          Informasi Surat
                         </span>
-                        <span className="text-xs text-[#78716C] font-medium">
-                          Surat #{s.id_surat}
-                        </span>
+                        <span className="text-[#78716C] dark:text-[#A8A29E] tabular-nums">· Surat #{s.id_surat}</span>
                       </div>
 
-                      <span className="text-[11px] font-semibold text-[#8C6A2E] tabular-nums">
+                      <span className="text-[11px] font-semibold text-[#8C6A2E] dark:text-[#E6C78B] tabular-nums">
                         Relevansi {scorePct}% · {item.relevansi || "Tinggi"}
                       </span>
                     </div>
 
                     <div className="flex items-center justify-between gap-4">
                       <div>
-                        <h3 className="font-display text-2xl font-semibold text-[#1C1917]">
+                        <h3 className="font-display text-2xl font-semibold text-[#1C1917] dark:text-[#EFE9DA]">
                           {s.nama} ({s.arti})
                         </h3>
-                        <p className="text-xs text-[#78716C] mt-1 tabular-nums">
+                        <p className="text-xs text-[#78716C] dark:text-[#A8A29E] mt-1 tabular-nums">
                           {s.tempat_turun} · {s.jumlah_ayat} Ayat
                         </p>
                       </div>
-                      <span className="mushaf-font text-3xl text-[#57534E]">
+                      <span className="mushaf-font text-3xl text-[#57534E] dark:text-[#D6D0C4]">
                         {s.nama_arab}
                       </span>
                     </div>
 
                     {s.deskripsi && (
-                      <p className="text-xs sm:text-sm text-[#44403C] leading-relaxed">
+                      <p className="text-xs sm:text-sm text-[#44403C] dark:text-[#D6D0C4] leading-relaxed">
                         {s.deskripsi}
                       </p>
                     )}
@@ -466,56 +462,54 @@ export default function SemanticSearchSection({
                 return (
                   <article
                     key={cardId}
-                    className="bg-[#FCF9F2] border border-[#E5DEC9] rounded-2xl p-6 sm:p-7 space-y-4 hover:border-[#C9A96E] transition-colors"
+                    className="bg-[#FCF9F2] dark:bg-[#181C19] border border-[#E5DEC9] dark:border-[#2C332D] rounded-2xl p-6 sm:p-7 space-y-4 hover:border-[#C9A96E] dark:hover:border-[#8F723B] transition-colors"
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EFE9D8] pb-3">
-                      <div className="flex items-center gap-2">
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#059669]/10 text-[#059669] text-xs font-semibold">
-                          <Heart size={13} />
-                          <span>Doa &amp; Dzikir</span>
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EFE9D8] dark:border-[#2C332D] pb-3">
+                      <div className="flex items-center gap-2 text-xs">
+                        <Heart size={14} className="text-[#14532D] dark:text-[#6EE7B7]" />
+                        <span className="font-semibold text-[#14532D] dark:text-[#6EE7B7]">
+                          Doa &amp; Dzikir
                         </span>
-                        <span className="text-xs text-[#78716C] font-medium">
-                          {d.grup}
-                        </span>
+                        <span className="text-[#78716C] dark:text-[#A8A29E]">· {d.grup}</span>
                       </div>
 
                       <div className="flex items-center gap-2">
-                        <span className="text-[11px] font-semibold text-[#8C6A2E] tabular-nums">
+                        <span className="text-[11px] font-semibold text-[#8C6A2E] dark:text-[#E6C78B] tabular-nums">
                           Relevansi {scorePct}% · {item.relevansi || "Tinggi"}
                         </span>
                         <button
                           onClick={() => handleCopy(copyText, cardId)}
-                          className="p-1.5 rounded-md hover:bg-[#F3EDE0] text-[#78716C] hover:text-[#1C1917] transition-colors cursor-pointer"
+                          className="p-1.5 rounded-md hover:bg-[#F3EDE0] dark:hover:bg-[#232924] text-[#78716C] dark:text-[#A8A29E] hover:text-[#1C1917] dark:hover:text-[#EFE9DA] transition-colors cursor-pointer"
                           title="Salin doa"
                         >
-                          {isCopied ? <Check size={14} className="text-[#14532D]" /> : <Copy size={14} />}
+                          {isCopied ? <Check size={14} className="text-[#14532D] dark:text-[#6EE7B7]" /> : <Copy size={14} />}
                         </button>
                       </div>
                     </div>
 
-                    <h3 className="font-display text-2xl font-semibold text-[#1C1917]">
+                    <h3 className="font-display text-2xl font-semibold text-[#1C1917] dark:text-[#EFE9DA]">
                       {d.judul}
                     </h3>
 
                     {d.teks_arab && (
-                      <p className="mushaf-font text-2xl sm:text-3xl text-right leading-loose text-[#1C1917]">
+                      <p className="mushaf-font text-2xl sm:text-3xl text-right leading-loose text-[#1C1917] dark:text-[#EFE9DA]">
                         {d.teks_arab}
                       </p>
                     )}
 
                     <div className="space-y-1.5 max-w-3xl">
                       {d.teks_latin && (
-                        <p className="text-xs sm:text-sm font-medium italic text-[#14532D]">
+                        <p className="text-xs sm:text-sm font-medium italic text-[#14532D] dark:text-[#6EE7B7]">
                           {d.teks_latin}
                         </p>
                       )}
                       {d.terjemahan && (
-                        <p className="text-sm text-[#44403C] leading-relaxed">
+                        <p className="text-sm text-[#44403C] dark:text-[#D6D0C4] leading-relaxed">
                           &ldquo;{d.terjemahan}&rdquo;
                         </p>
                       )}
                       {d.catatan && (
-                        <p className="text-xs text-[#78716C] italic">{d.catatan}</p>
+                        <p className="text-xs text-[#78716C] dark:text-[#A8A29E] italic">{d.catatan}</p>
                       )}
                     </div>
 

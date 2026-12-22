@@ -51,7 +51,7 @@ export type DoaItem = {
   tag: string[];
 };
 
-export type QariCode = '01' | '02' | '03' | '04' | '05' | '06';
+export type QariCode = '01' | '02' | '03' | '04' | '05' | '06' | '07';
 
 export const QARI_OPTIONS: { code: QariCode; name: string }[] = [
   { code: '01', name: 'Abdullah Al-Juhany' },
@@ -60,7 +60,32 @@ export const QARI_OPTIONS: { code: QariCode; name: string }[] = [
   { code: '04', name: 'Ibrahim Al-Dossari' },
   { code: '05', name: 'Misyari Rasyid Al-Afasi' },
   { code: '06', name: 'Yasser Al-Dosari' },
+  { code: '07', name: 'Al-Minshawi & Anak-Anak (Muallim)' },
 ];
+
+export type AudioTimestampBookmark = {
+  id: string;
+  surahNo: number;
+  surahName: string;
+  ayatNo: number; // 0 untuk full surat
+  isFullSurah: boolean;
+  qariCode: QariCode;
+  timeSeconds: number;
+  label?: string;
+  savedAt: number;
+};
+
+function pad3(n: number): string {
+  return String(n).padStart(3, '0');
+}
+
+export function getChildQariAyatUrl(surahNo: number, ayatNo: number): string {
+  return `https://everyayah.com/data/Minshawy_Teacher_128kbps/${pad3(surahNo)}${pad3(ayatNo)}.mp3`;
+}
+
+export function getChildQariFullSurahUrl(surahNo: number): string {
+  return `https://cdn.mp3quran.net/audio/muhammad-minshawi/r3/${pad3(surahNo)}.mp3`;
+}
 
 export type VectorResultType = 'surat' | 'ayat' | 'tafsir' | 'doa';
 
@@ -119,3 +144,28 @@ export type VectorSearchResponse = {
   pesan?: string;
 };
 
+export type TafsirItem = {
+  ayat: number;
+  teks: string;
+};
+
+export type AyatBookmark = {
+  surahNo: number;
+  surahName: string;
+  ayatNo: number;
+  snippet: string;
+  savedAt: number;
+};
+
+export type HijriDateInfo = {
+  day: string;
+  month: string;
+  year: string;
+  formatted: string;
+};
+
+export type SavedLocation =
+  | { mode: "city"; name: string }
+  | { mode: "coords"; name: string; latitude: number; longitude: number };
+
+export type AudioRepeatMode = "auto" | "loop" | "once";
